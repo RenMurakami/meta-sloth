@@ -151,7 +151,6 @@ hardening — that is how `sloth-image-dev` stays usable on the bench.
 | [`recipes-core/sloth-watchdog/`](recipes-core/sloth-watchdog/) | `RuntimeWatchdogSec=30s`: the hardware watchdog resets the board if systemd stops responding. |
 | [`recipes-core/sloth-rescue/`](recipes-core/sloth-rescue/) | The rescue system's `/init` (PID 1: modules, DHCP, dropbear, getty on `ttyTCU0` and `tty1`), its udhcpc hook and login banner. |
 | [`recipes-bsp/tegra-binaries/tegra-storage-layout_%.bbappend`](recipes-bsp/tegra-binaries/tegra-storage-layout_%.bbappend) | NVMe layout: bigger `recovery`/`recovery_alt`, smaller `reserved`, and file names for `recovery` (`sloth-rescue.img`) and `recovery-dtb` (the kernel DTB). Only with `SLOTH_RESCUE_IMAGE` set. |
-| [`recipes-bsp/sloth-boot-order/`](recipes-bsp/sloth-boot-order/) | UEFI `DefaultBootPriority = "nvme,sd"` overlay for the NVMe machine, and the `edk2-firmware-tegra` bbappend that deploys it. |
 | [`recipes-devtools/cuda/sloth-cuda-env_1.0.bb`](recipes-devtools/cuda/) | CUDA environment setup on the device. |
 | `recipes-core/images/tegra-*-initramfs.bbappend` | Initramfs adjustments for this machine. |
 
