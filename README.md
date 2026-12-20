@@ -119,7 +119,7 @@ which holds everything they share:
 | Recipe | Purpose |
 |---|---|
 | [`sloth-image.bb`](recipes-core/images/sloth-image.bb) | Production. Key-based root SSH only. CUDA + TensorRT + trimmed OpenCV, can-utils, v4l-utils, i2c-tools, libgpiod, tegrastats. |
-| [`sloth-image-dev.bb`](recipes-core/images/sloth-image-dev.bb) | Bench work. Everything above **plus** passwordless root, serial autologin, `tools-debug`, strace, gdb, python3-opencv. Never ship it. |
+| [`sloth-image-dev.bb`](recipes-core/images/sloth-image-dev.bb) | Bench work. Everything above **plus** passwordless root, serial autologin, `tools-debug`, strace, gdb, python3-opencv, and GStreamer measurement (`gst-perf`, `gst-shark`, `videotestsrc`). Never ship it. |
 | [`sloth-rescue-image.bb`](recipes-core/images/sloth-rescue-image.bb) | The rescue system for the `recovery` partition (`cpio.gz.cboot`: kernel + initramfs, about 47 MiB). busybox, dropbear (keys only, `SLOTH_SSH_AUTHORIZED_KEYS` is mandatory), the PCIe, NVMe and r8168 modules. Console login uses `SLOTH_ROOT_PASSWORD_HASH_FILE`. Built and bundled automatically by the NVMe machine's images. |
 
 **Login policy (architecture D5).** `sloth-image` installs

@@ -31,3 +31,16 @@ IMAGE_INSTALL:append = " \
     strace \
     gdb \
 "
+
+# GStreamer measurement (RidgeRun, recipes-multimedia): gst-perf is a "perf"
+# element that prints fps, bitrate and CPU load; gst-shark adds tracers
+# (proctime, interlatency, cpuusage, framerate, ...) started with GST_TRACERS.
+# videotestsrc gives a source to try them on without a camera:
+#   gst-launch-1.0 videotestsrc num-buffers=300 ! perf print-cpu-load=true ! fakesink
+#   GST_DEBUG=GST_TRACER:7 GST_TRACERS="proctime;framerate" \
+#       gst-launch-1.0 videotestsrc num-buffers=300 ! queue ! fakesink
+IMAGE_INSTALL:append = " \
+    gst-perf \
+    gst-shark \
+    gstreamer1.0-plugins-base-videotestsrc \
+"
