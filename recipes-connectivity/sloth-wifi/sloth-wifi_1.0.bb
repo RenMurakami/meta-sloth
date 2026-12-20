@@ -30,4 +30,9 @@ FILES:${PN} += " \
 
 # wpa-supplicant's bbappend enables wpa_supplicant-nl80211@wlan0.service.
 # The /etc/wpa_supplicant overlay itself is declared in sloth-data.
-RDEPENDS:${PN} = "wpa-supplicant wpa-supplicant-cli iw util-linux-findmnt"
+#
+# wireless-regdb-static: regulatory.db (+ its signature) in /lib/firmware.
+# Without it cfg80211 cannot apply country=US (rtl8822ce.conf,
+# sloth-wifi-setup) and stays at the world domain "00", where 5 GHz is
+# passive-scan only.  The product is for US use only (2026-11-23).
+RDEPENDS:${PN} = "wpa-supplicant wpa-supplicant-cli iw util-linux-findmnt wireless-regdb-static"
