@@ -1,0 +1,155 @@
+"""Gate 1 on fake .swu files: a good build passes, and each fault fails its check."""
+
+import contextlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+import support
+from sloth_pipeline import gate1
+
+
+def run_gate1(tmp, **kw):
+    files, exp = support.make_build(tmp, **kw)
+    with contextlib.redirect_stdout(io.StringIO()):
+        results = gate1.check(files, exp)
+    return {r["check"]: r for r in results}, results
+
+
+class HelpersTest(unittest.TestCase):
+    def test_root_password_state(self):
+        self.assertEqual(gate1.root_password_state(b"root:$6$a$b:1::::::\n"), "set")
+        self.assertEqual(gate1.root_password_state(b"root:!:1::::::\n"), "locked")
+        self.assertEqual(gate1.root_password_state(b"root:*:1::::::\n"), "locked")
+        self.assertEqual(gate1.root_password_state(b"root::1::::::\n"), "empty")
+        self.assertEqual(gate1.root_password_state(b"daemon:*:1::::::\n"), "missing")
+
+    def test_parse_buildinfo(self):
+        bi = gate1.parse_buildinfo(b"Build Configuration:  |\nSLOTH_BUILD_ID = x-1\n"
+                                   b"meta-sloth = dev:abc -- modified\nMACHINE = m\n")
+        self.assertEqual(bi, {"SLOTH_BUILD_ID": "x-1", "MACHINE": "m"})
+
+    def test_verdict_and_report(self):
+        results = [{"check": "a", "result": "PASS", "detail": "ok"},
+                   {"check": "b", "result": "WARN", "detail": "hm"}]
+        self.assertEqual(gate1.verdict(results), "pass")
+        text = gate1.format_report("prod", "sloth-image", results)
+        self.assertTrue(text.endswith("  => PASS (0 FAIL, 1 WARN)\n"))
+        results.append({"check": "c", "result": "FAIL", "detail": "bad"})
+        self.assertEqual(gate1.verdict(results), "fail")
+
+    def test_record_writes_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                g = gate1.record("dev", "sloth-image-dev",
+                                 gate1.failed_result("x", "y"), Path(tmp))
+            self.assertEqual(g["verdict"], "fail")
+            self.assertEqual((Path(tmp) / "gate1-dev.txt").read_text(), out.getvalue())
+
+
+class Gate1Test(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = self._tmp.name
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def assertResult(self, by_check, check, result):
+        self.assertIn(check, by_check)
+        self.assertEqual(by_check[check]["result"], result, by_check[check])
+
+    def test_good_prod_build_passes(self):
+        by_check, results = run_gate1(self.tmp, kind="prod")
+        self.assertEqual(gate1.verdict(results), "pass", results)
+        self.assertResult(by_check, "no bench tools", "PASS")
+        self.assertResult(by_check, "sshd policy", "PASS")
+        self.assertResult(by_check, "payload checksums", "PASS")
+        self.assertResult(by_check, ".swu size", "INFO")
+
+    def test_good_dev_build_passes(self):
+        by_check, results = run_gate1(self.tmp, kind="dev")
+        self.assertEqual(gate1.verdict(results), "pass", results)
+        self.assertNotIn("no bench tools", by_check)
+        self.assertResult(by_check, "sshd policy", "INFO")
+
+    def test_not_a_swu(self):
+        files, exp = support.make_build(self.tmp)
+        files["swu"].write_bytes(b"\0" * 200)
+        results = gate1.check(files, exp)
+        self.assertEqual([r["check"] for r in results], [".swu archive"])
+        self.assertEqual(gate1.verdict(results), "fail")
+
+    def test_missing_member(self):
+        by_check, _ = run_gate1(self.tmp, drop_member="tegra-bl.cap")
+        self.assertResult(by_check, ".swu contents", "FAIL")
+
+    def test_other_machine(self):
+        by_check, _ = run_gate1(self.tmp, sw_machine="sloth-orin-nano-sd")
+        self.assertResult(by_check, "sw-description machine", "FAIL")
+
+    def test_by_partlabel_slots(self):  # F4
+        by_check, _ = run_gate1(self.tmp, device="/dev/disk/by-partlabel")
+        self.assertResult(by_check, "sw-description slots (F4)", "FAIL")
+
+    def test_checksum_mismatch(self):
+        by_check, _ = run_gate1(self.tmp, bad_sha=True)
+        self.assertResult(by_check, "payload checksums", "FAIL")
+
+    def test_other_build_id(self):
+        by_check, _ = run_gate1(self.tmp, build_id="20200101-0000-0000000")
+        self.assertResult(by_check, "build ID", "FAIL")
+
+    def test_empty_root_password(self):
+        by_check, _ = run_gate1(self.tmp, shadow_pw="")
+        self.assertResult(by_check, "root password", "FAIL")
+
+    def test_locked_root_password_warns(self):
+        by_check, results = run_gate1(self.tmp, shadow_pw="!")
+        self.assertResult(by_check, "root password", "WARN")
+        self.assertEqual(gate1.verdict(results), "pass")
+
+    def test_authorized_keys_mode(self):
+        by_check, _ = run_gate1(self.tmp, key_mode=0o644)
+        self.assertResult(by_check, "root authorized_keys", "FAIL")
+
+    def test_authorized_keys_missing(self):
+        by_check, _ = run_gate1(self.tmp, kind="prod", drop=("root/.ssh/authorized_keys",))
+        self.assertResult(by_check, "root authorized_keys", "FAIL")
+        by_check, _ = run_gate1(self.tmp, kind="dev", drop=("root/.ssh/authorized_keys",))
+        self.assertResult(by_check, "root authorized_keys", "WARN")
+
+    def test_wifi_file_missing(self):  # F5
+        by_check, _ = run_gate1(self.tmp, drop=("usr/lib/firmware/rtl8822_setting.bin",))
+        self.assertResult(by_check, "Wi-Fi setting file (F5)", "FAIL")
+
+    def test_hwrevision(self):
+        by_check, _ = run_gate1(self.tmp, hwrevision="jetson-orin-nano-devkit")
+        self.assertResult(by_check, "hwrevision", "FAIL")
+
+    def test_tnspec_and_minimal_boot(self):  # F2, F3
+        by_check, _ = run_gate1(self.tmp, testdata={"TNSPEC_MACHINE": "sloth-orin-nano-nvme",
+                                                    "TEGRA_MINIMAL_BOOT": "1"})
+        self.assertResult(by_check, "TNSPEC_MACHINE (F2)", "FAIL")
+        self.assertResult(by_check, "TEGRA_MINIMAL_BOOT (F3)", "FAIL")
+
+    def test_bench_tool_in_prod(self):
+        by_check, _ = run_gate1(self.tmp, kind="prod", manifest_extra=("gst-shark",))
+        self.assertResult(by_check, "no bench tools", "FAIL")
+        self.assertIn("gst-shark", by_check["no bench tools"]["detail"])
+
+    def test_size_change_warns(self):
+        files, exp = support.make_build(self.tmp)
+        size = files["swu"].stat().st_size
+        with contextlib.redirect_stdout(io.StringIO()):
+            exp["prev"] = (size, "earlier")
+            same = {r["check"]: r for r in gate1.check(files, exp)}
+            exp["prev"] = (size * 2, "earlier")
+            half = {r["check"]: r for r in gate1.check(files, exp)}
+        self.assertResult(same, ".swu size", "PASS")
+        self.assertResult(half, ".swu size", "WARN")
+
+
+if __name__ == "__main__":
+    unittest.main()

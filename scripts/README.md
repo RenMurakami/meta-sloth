@@ -1,0 +1,220 @@
+# scripts
+
+Tools that work with Sloth builds and boards. None of them is part of an image.
+
+| Script | Runs on | What it does |
+|---|---|---|
+| [`sloth-pipeline`](#sloth-pipeline) | the build host (WSL or Linux) | Builds the OTA packages, checks them (Gate 1) and archives every build. |
+| [`sloth-target-check.sh`](#sloth-target-checksh) | the board | PASS/FAIL health check of a running board. |
+| [`sloth-net-debug.sh`](#sloth-net-debugsh) | the board | Network report from the D8 bring-up. |
+
+```
+scripts/
+├── README.md               this file
+├── sloth-pipeline          the command (a launcher for sloth_pipeline/)
+├── sloth_pipeline/         the pipeline's code
+│   ├── cli.py              command line, dispatch to commands/
+│   ├── config.py           settings from the environment
+│   ├── common.py           small helpers
+│   ├── repos.py            git state of the workspace repositories
+│   ├── kas.py              kas in the build container, build outputs
+│   ├── swu.py              reading a .swu and the rootfs inside it
+│   ├── gate1.py            Gate 1 checks
+│   ├── archive.py          the build archive
+│   └── commands/           build.py, check.py, list_builds.py
+├── tests/                  unit tests for sloth_pipeline
+├── sloth-target-check.sh   on the board
+└── sloth-net-debug.sh      on the board
+```
+
+## sloth-pipeline
+
+Phase A of the validation pipeline: everything that needs no board. Each
+build gets an ID, a board-free check (Gate 1) and its own folder in an
+archive, so any build can be found and installed again later. The gates on
+the board (deploy, boot check, tests, reboot, rollback) are phase B and do not
+exist yet.
+
+`sloth-pipeline build` does this:
+
+1. Records the commit of every repository in the workspace and gives the
+   build an ID. Uncommitted changes are allowed; they are saved with the build.
+2. Builds the `.swu` of each image with kas in the yocto-jetson-buildenv
+   container (`sloth-image-swupdate`, `sloth-image-dev-swupdate`). The ID goes
+   into the image's `/etc/buildinfo`.
+3. Runs Gate 1 on each `.swu`.
+4. Copies the results into `$SLOTH_ARCHIVE/<ID>/`.
+
+It exits with status 0 only if the build worked and every image passed Gate 1.
+
+### Before the first run
+
+Run it on the build host, not inside the build container: the container does
+not see the archive. It starts the container itself.
+
+- **Build container:** the `yocto-jetson:wrynose` image from
+  [yocto-jetson-buildenv](https://github.com/RenMurakami/yocto-jetson-buildenv),
+  and `docker/yocto-shell.sh` in the workspace (the directory that holds
+  `meta-sloth`).
+- **Secrets:** two files in the workspace, described in the main README under
+  [Secrets for a build](../README.md#secrets-for-a-build): the root SSH public
+  key (`sloth-authorized_keys`) and the root password hash
+  (`sloth-root-password.hash`). The pipeline builds both images with both.
+- **Archive:** a directory for the builds, named by `SLOTH_ARCHIVE`. On WSL
+  put it on a Windows drive: the WSL disk does not shrink when old builds are
+  deleted.
+
+```bash
+mkdir -p /mnt/r/sloth/builds
+echo 'export SLOTH_ARCHIVE=/mnt/r/sloth/builds' >> ~/.bashrc
+```
+
+### Commands
+
+```bash
+S=~/yocto/meta-sloth/scripts/sloth-pipeline
+
+$S build                            # sloth-image and sloth-image-dev
+$S build --image prod               # only sloth-image (or --image dev)
+$S build --image prod --tegraflash  # also keep the flash bundle (release, full reflash)
+$S list                             # one line per archived build
+$S check <ID>                       # Gate 1 again on an archived build
+```
+
+| Command | What it does |
+|---|---|
+| `build [--image both\|prod\|dev] [--tegraflash]` | Build, Gate 1, archive. `--image` defaults to `both`. `--tegraflash` also archives the tegraflash bundle (about 2.5 GB per image). |
+| `check <ID>` | Run Gate 1 again on an archived build, after Gate 1 itself changed. It rewrites `gate1-*.txt` and the Gate 1 results in `build.json`. |
+| `list` | Show every archived build: Gate 1 status and `.swu` size of each image, and the meta-sloth commit. Interrupted builds are listed as incomplete. |
+
+Exit status: 0 for success. 1 when the build or Gate 1 failed. 2 for a
+setting or usage error, such as `SLOTH_ARCHIVE` not being set.
+
+### Settings
+
+All settings are environment variables. Only `SLOTH_ARCHIVE` is required.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SLOTH_ARCHIVE` | none (required) | The archive directory. |
+| `SLOTH_WORKSPACE` | the directory above `meta-sloth` | The directory holding `meta-sloth`, `docker/` and the build directory. The container sees it as `/work`. |
+| `SLOTH_KAS_CONFIG` | `meta-sloth/kas/sloth-orin-nano.yml:meta-sloth/kas/machine-nvme.yml` | The kas configuration, relative to the workspace. |
+| `SLOTH_MACHINE` | `sloth-orin-nano-nvme` | The machine of `SLOTH_KAS_CONFIG`. It is where the pipeline looks for the build outputs. |
+| `SLOTH_KAS_BUILD_DIR` | `build-sloth` | The build directory, inside the workspace. |
+| `SLOTH_SSH_AUTHORIZED_KEYS` | `sloth-authorized_keys` | The root public key file, inside the workspace. |
+| `SLOTH_ROOT_PASSWORD_HASH_FILE` | `sloth-root-password.hash` | The root password hash file, inside the workspace. |
+| `YOCTO_IMAGE` | `yocto-jetson:wrynose` | The build container image. |
+
+You can write path settings as host paths or in the container's spelling
+(`/work/...`). They must lie inside the workspace, because that is all the
+container can see.
+
+### Build ID
+
+`YYYYMMDD-HHMM-<meta-sloth commit>`, plus `-dirty` when meta-sloth or
+tegra-demo-distro has uncommitted changes. If an ID is taken, `.2`, `.3`, ...
+is added. Example: `20261124-0948-23fcaae-dirty`.
+
+The ID goes into the image as `SLOTH_BUILD_ID` in `/etc/buildinfo`, together
+with the branch and commit of every layer. Layers with uncommitted changes
+show `-- modified`. To see which build a board runs:
+
+```bash
+ssh root@<board-ip> cat /etc/buildinfo
+```
+
+A build made with bitbake or kas directly, outside the pipeline, says `local`.
+
+### Archive layout
+
+```
+$SLOTH_ARCHIVE/
+├── 20261124-0948-23fcaae-dirty/
+│   ├── build.json          commits, container image, status, Gate 1 results
+│   ├── build.log           the whole kas output
+│   ├── gate1-prod.txt      Gate 1 report of sloth-image
+│   ├── gate1-dev.txt       Gate 1 report of sloth-image-dev
+│   ├── sloth-image-<machine>.swu                    what the board installs
+│   ├── sloth-image-<machine>.rootfs.manifest        package list
+│   ├── sloth-image-<machine>.rootfs.spdx.json       SBOM
+│   ├── sloth-image-<machine>.rootfs.testdata.json   build settings
+│   ├── ... the same four files for sloth-image-dev
+│   ├── SHA256SUMS
+│   ├── meta-sloth.diff, meta-sloth-untracked.tar    only for a -dirty build
+│   └── workspace.diff                               only for a -dirty build
+└── .incomplete-<ID>/       a build that is running or was interrupted
+```
+
+A build of both images takes about 3.3 GB. It takes about 6 minutes when
+only meta-sloth changed. Every `.swu` holds root's password hash, so keep the
+archive private.
+
+To install a build on a board, see
+[OTA update](../README.md#ota-update) in the main README.
+Use `<ID>/sloth-image-<machine>.swu` (or `sloth-image-dev-...`). A board
+running the NVMe machine only accepts `.swu` files of the NVMe machine:
+`/etc/hwrevision` names the machine.
+
+### Gate 1
+
+Gate 1 reads the `.swu` itself, the same file the board will install. It also
+reads the image's manifest and `testdata.json` from the build. Each check gives
+PASS, WARN, FAIL or INFO, and any FAIL fails the image. F2 to F5 stand for
+failures found on the board before. The machine and distro configs explain
+each one.
+
+| Check | Fails when |
+|---|---|
+| `.swu` contents | the rootfs, capsule, ESP (L4TLauncher) or Lua script is missing |
+| sw-description machine | it is for another machine |
+| sw-description slots (F4) | the slots are not `/dev/disk/sloth-boot/APP{,_b}` |
+| payload checksums | a sha256 in sw-description does not match the payload |
+| build ID | `/etc/buildinfo` is missing, or it comes from another build |
+| root password | it is empty (only a warning when locked) |
+| root `authorized_keys` | it is missing (`sloth-image`; a warning on the dev image), its mode is not 600, or it differs from the key file |
+| sshd policy | the hardening drop-in is missing (`sloth-image`) |
+| Wi-Fi setting file (F5) | `rtl8822_setting.bin` is missing |
+| boot-disk links (F4) | `61-sloth-bootdisk.rules` is missing |
+| hwrevision | it does not name the machine, so the next OTA would be refused |
+| TNSPEC_MACHINE (F2) | it is not `jetson-orin-nano-devkit-super`: UEFI would reject the capsule |
+| TEGRA_MINIMAL_BOOT (F3) | it is not `0` |
+| no bench tools | `gdb`, `strace`, `gst-perf` or `gst-shark` is in `sloth-image` |
+| `.swu` size | never fails; a warning when it changed by more than 15% since the last build |
+
+To add a check, add it to the matching `_check_*` function in
+[`sloth_pipeline/gate1.py`](sloth_pipeline/gate1.py). Then add a row here and
+a test in [`tests/test_gate1.py`](tests/test_gate1.py).
+
+### Tests
+
+The tests build small fake `.swu` files and run Gate 1 on them. They need no
+build, board or container, and use only the Python standard library.
+
+```bash
+python3 -m unittest discover -s ~/yocto/meta-sloth/scripts/tests
+```
+
+## sloth-target-check.sh
+
+A PASS/FAIL check of a running board. It covers the boot disk and slot, the
+grown rootfs, `/data` and `/rec`, panic and watchdog reboot, the UEFI boot
+order, the rescue system, the network, the SSH policy, CUDA, TensorRT and the
+camera path. The exit status is the number of FAILs. It is written for busybox
+`sh`.
+
+Copy it to the board first, then run it. Piping it into `sh -s` lets commands
+that read stdin eat the rest of the script. `scp` needs an sftp-server, which
+`sloth-image` does not carry.
+
+```bash
+ssh root@<board-ip> 'cat > /tmp/sloth-target-check.sh' < ~/yocto/meta-sloth/scripts/sloth-target-check.sh
+ssh root@<board-ip> sh /tmp/sloth-target-check.sh | tee sloth-target-check.txt
+```
+
+## sloth-net-debug.sh
+
+The network report generator from the D8 bring-up. Run it on the board:
+`sh sloth-net-debug.sh`. It writes `/tmp/sloth-net-debug.txt`.
+
+The output files of both board scripts are gitignored, because they record
+site details: addresses, host names and SSIDs.
