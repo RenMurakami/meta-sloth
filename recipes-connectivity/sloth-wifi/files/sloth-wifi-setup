@@ -11,7 +11,6 @@ set -eu
 
 IFACE=wlan0
 CONF=/etc/wpa_supplicant/wpa_supplicant-nl80211-$IFACE.conf
-COUNTRY=US
 
 ssid=${1:-}
 if [ -z "$ssid" ]; then
@@ -41,10 +40,11 @@ umask 077
 mkdir -p "$(dirname "$CONF")"
 tmp=$(mktemp "$CONF.XXXXXX")
 # psk must stay a plain passphrase (not a wpa_passphrase hash): SAE needs it.
+# No country= line: the RTL8822CE keeps its own world-wide channel plan and
+# ignores the cfg80211 domain (see /etc/modprobe.d/rtl8822ce.conf).
 cat > "$tmp" <<EOF
 ctrl_interface=/run/wpa_supplicant
 update_config=0
-country=$COUNTRY
 
 network={
     ssid="$ssid"

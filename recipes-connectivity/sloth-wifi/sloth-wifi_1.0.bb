@@ -32,7 +32,8 @@ FILES:${PN} += " \
 # The /etc/wpa_supplicant overlay itself is declared in sloth-data.
 #
 # wireless-regdb-static: regulatory.db (+ its signature) in /lib/firmware.
-# Without it cfg80211 cannot apply country=US (rtl8822ce.conf,
-# sloth-wifi-setup) and stays at the world domain "00", where 5 GHz is
-# passive-scan only.  The product is for US use only (2026-11-23).
+# cfg80211 looks for it at boot.  With it, the global domain is correct if a
+# country is ever set (iw reg set, a country= line in wpa_supplicant).  It does
+# not change the RTL8822CE: that driver manages its regulatory rules itself
+# and keeps NVIDIA's world-wide channel plan (see rtl8822ce.conf).
 RDEPENDS:${PN} = "wpa-supplicant wpa-supplicant-cli iw util-linux-findmnt wireless-regdb-static"
