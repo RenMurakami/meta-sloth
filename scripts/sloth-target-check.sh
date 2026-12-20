@@ -88,9 +88,9 @@ info "watchdog devices: $(ls /dev/watchdog* 2>/dev/null | tr '\n' ' ')$(cat /sys
 check "systemd is pinging the hardware watchdog" sh -c 't=$(systemctl show -p WatchdogLastPingTimestampMonotonic --value); [ -n "$t" ] && [ "$t" != "0" ] && echo "$(systemctl show -p WatchdogDevice --value) last ping $(systemctl show -p WatchdogLastPingTimestamp --value)"'
 
 echo "=== UEFI boot order"
-# The NVMe machine needs the NVMe first, ahead of the SD card, USB, network
+# The NVMe machine needs the NVMe first, ahead of USB, an SD card, network
 # boot and the UEFI shell.  UEFI sorts the order only once
-# (recipes-bsp/sloth-boot-order), so it is checked on the board.  The rescue
+# (conf/machine/sloth-orin-nano-nvme.conf), so it is checked on the board.  The rescue
 # system is not a boot entry of its own: L4TLauncher on the NVMe falls back to
 # the recovery partition (see "rescue system" below).
 if command -v efibootmgr >/dev/null 2>&1; then
