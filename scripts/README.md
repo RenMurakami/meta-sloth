@@ -4,7 +4,7 @@ Tools that work with Sloth builds and boards. None of them is part of an image.
 
 | Script | Runs on | What it does |
 |---|---|---|
-| [`sloth-pipeline`](#sloth-pipeline) | the build host (WSL or Linux) | Builds the OTA packages, checks them (Gate 1) and archives every build. |
+| [`sloth-pipeline`](#sloth-pipeline) | the build host (WSL or Linux) | Builds the OTA packages, checks them (Gate 1), archives every build and checks the board that runs one (Gate 2). |
 | [`sloth-target-check.sh`](#sloth-target-checksh) | the board | PASS/FAIL health check of a running board. |
 | [`sloth-net-debug.sh`](#sloth-net-debugsh) | the board | Network report from the D8 bring-up. |
 
@@ -20,8 +20,10 @@ scripts/
 │   ├── kas.py              kas in the build container, build outputs
 │   ├── swu.py              reading a .swu and the rootfs inside it
 │   ├── gate1.py            Gate 1 checks
+│   ├── board.py            commands on the board over SSH
+│   ├── gate2.py            Gate 2: runs sloth-target-check.sh on the board
 │   ├── archive.py          the build archive
-│   └── commands/           build.py, check.py, list_builds.py
+│   └── commands/           build.py, check.py, gate2.py, list_builds.py
 ├── tests/                  unit tests for sloth_pipeline
 ├── sloth-target-check.sh   on the board
 └── sloth-net-debug.sh      on the board
@@ -29,11 +31,10 @@ scripts/
 
 ## sloth-pipeline
 
-Phase A of the validation pipeline: everything that needs no board. Each
-build gets an ID, a board-free check (Gate 1) and its own folder in an
-archive, so any build can be found and installed again later. The gates on
-the board (deploy, boot check, tests, reboot, rollback) are phase B and do not
-exist yet.
+Each build gets an ID, a board-free check (Gate 1) and its own folder in an
+archive, so any build can be found and installed again later. `gate2` checks
+the build that runs on the board. Installing a build from the pipeline, the
+reboot test and the rollback do not exist yet.
 
 `sloth-pipeline build` does this:
 
@@ -81,24 +82,29 @@ $S build --image prod               # only sloth-image (or --image dev)
 $S build --image prod --tegraflash  # also keep the flash bundle (release, full reflash)
 $S list                             # one line per archived build
 $S check <ID>                       # Gate 1 again on an archived build
+$S gate2                            # check the build that runs on the board now
 ```
 
 | Command | What it does |
 |---|---|
 | `build [--image both\|prod\|dev] [--tegraflash]` | Build, Gate 1, archive. `--image` defaults to `both`. `--tegraflash` also archives the tegraflash bundle (about 2.5 GB per image). |
 | `check <ID>` | Run Gate 1 again on an archived build, after Gate 1 itself changed. It rewrites `gate1-*.txt` and the Gate 1 results in `build.json`. |
-| `list` | Show every archived build: Gate 1 status and `.swu` size of each image, and the meta-sloth commit. Interrupted builds are listed as incomplete. |
+| `gate2 [ID]` | Run Gate 2 on the board named by `SLOTH_BOARD`. It installs nothing. With an ID it fails if the board runs another build. |
+| `list` | Show every archived build: status (see [Gate 2](#gate-2)) and `.swu` size of each image, and the meta-sloth commit. Interrupted builds are listed as incomplete. |
 
-Exit status: 0 for success. 1 when the build or Gate 1 failed. 2 for a
-setting or usage error, such as `SLOTH_ARCHIVE` not being set.
+Exit status: 0 for success. 1 when the build or a gate failed. 2 for a
+setting or usage error, such as `SLOTH_ARCHIVE` not being set, or when the
+board cannot be reached.
 
 ### Settings
 
-All settings are environment variables. Only `SLOTH_ARCHIVE` is required.
+All settings are environment variables. Only `SLOTH_ARCHIVE` is required, and
+`SLOTH_BOARD` for `gate2`.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `SLOTH_ARCHIVE` | none (required) | The archive directory. |
+| `SLOTH_BOARD` | none (required by `gate2`) | The board's SSH address, `root@<board-ip>`. The SSH key must work without a password prompt. |
 | `SLOTH_WORKSPACE` | the directory above `meta-sloth` | The directory holding `meta-sloth`, `docker/` and the build directory. The container sees it as `/work`. |
 | `SLOTH_KAS_CONFIG` | `meta-sloth/kas/sloth-orin-nano.yml:meta-sloth/kas/machine-nvme.yml` | The kas configuration, relative to the workspace. |
 | `SLOTH_MACHINE` | `sloth-orin-nano-nvme` | The machine of `SLOTH_KAS_CONFIG`. It is where the pipeline looks for the build outputs. |
@@ -138,6 +144,7 @@ $SLOTH_ARCHIVE/
 │   ├── build.log           the whole kas output
 │   ├── gate1-prod.txt      Gate 1 report of sloth-image
 │   ├── gate1-dev.txt       Gate 1 report of sloth-image-dev
+│   ├── gate2-prod.txt      Gate 2 report, once it ran on the board (or gate2-dev.txt)
 │   ├── sloth-image-<machine>.swu                    what the board installs
 │   ├── sloth-image-<machine>.rootfs.manifest        package list
 │   ├── sloth-image-<machine>.rootfs.spdx.json       SBOM
@@ -191,10 +198,29 @@ To add a check, add it to the matching `_check_*` function in
 [`sloth_pipeline/gate1.py`](sloth_pipeline/gate1.py). Then add a row here and
 a test in [`tests/test_gate1.py`](tests/test_gate1.py).
 
+### Gate 2
+
+Gate 2 checks a running board. It sends
+[`sloth-target-check.sh`](#sloth-target-checksh) to the board's `/tmp`, runs it
+and fails on any FAIL line, or if the script does not reach its end. Run it
+after the boot has finished.
+
+The board says which build it runs (`/etc/buildinfo`), and the result goes into
+that build's archive folder. `list` then shows the image as:
+
+| Status | Meaning |
+|---|---|
+| `checked` | Gate 1 passed; not checked on a board yet |
+| `verified` | Gate 2 passed too |
+| `rejected` | Gate 2 failed |
+| `failed` | the build or Gate 1 failed |
+
+To add a check, add it to `sloth-target-check.sh`.
+
 ### Tests
 
-The tests build small fake `.swu` files and run Gate 1 on them. They need no
-build, board or container, only Python and the `openssl` command.
+The tests run Gate 1 on small fake `.swu` files and Gate 2 on a fake board.
+They need no build, board or container, only Python and the `openssl` command.
 
 ```bash
 python3 -m unittest discover -s ~/yocto/meta-sloth/scripts/tests

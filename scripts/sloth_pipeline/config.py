@@ -57,6 +57,7 @@ class Config:
                                                          DEFAULT_SIGN_PUBKEY),
                                           "SLOTH_SWUPDATE_PUBKEY")
         self.docker_image = os.environ.get("YOCTO_IMAGE", DEFAULT_DOCKER_IMAGE)
+        self.board = os.environ.get("SLOTH_BOARD")
 
         if need_build:
             self.check_build_inputs()
@@ -79,6 +80,13 @@ class Config:
     def in_container(self, p):
         """The same path as the build container sees it."""
         return "/work/" + str(p.relative_to(self.ws))
+
+    def need_board(self):
+        """The board's SSH address, for the commands that talk to it."""
+        if not self.board:
+            die("SLOTH_BOARD is not set.  Example (add it to ~/.bashrc):\n"
+                "  export SLOTH_BOARD=root@<board-ip>")
+        return self.board
 
     def check_build_inputs(self):
         if not shutil.which("docker"):

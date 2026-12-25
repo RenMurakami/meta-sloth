@@ -3,15 +3,16 @@
 import argparse
 import sys
 
-from .commands import build, check, list_builds
+from .commands import build, check, gate2, list_builds
 
-COMMANDS = {"build": build.run, "check": check.run, "list": list_builds.run}
+COMMANDS = {"build": build.run, "check": check.run, "gate2": gate2.run,
+            "list": list_builds.run}
 
 
 def parser():
     p = argparse.ArgumentParser(
         prog="sloth-pipeline",
-        description="Build, check (Gate 1) and archive Sloth builds.",
+        description="Build, check (Gates 1 and 2) and archive Sloth builds.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Settings come from the environment (SLOTH_ARCHIVE is required).\n"
                "Full instructions: meta-sloth/scripts/README.md")
@@ -26,6 +27,9 @@ def parser():
 
     c = sub.add_parser("check", help="run Gate 1 again on an archived build")
     c.add_argument("id", help="build ID, as 'sloth-pipeline list' shows it")
+
+    g = sub.add_parser("gate2", help="check the build that runs on the board now")
+    g.add_argument("id", nargs="?", help="fail unless the board runs this build")
 
     sub.add_parser("list", help="list archived builds")
     return p

@@ -186,10 +186,14 @@ check "update public key installed" sh -c '
 echo "=== errors in the log (this boot)"
 # Every line at priority err or worse fails, except these known ones:
 # - optee: OP-TEE itself starts; only its FF-A bus variant is not available.
-# - Could not connect: hawkBit polling starts before Tailscale is up.
+# - Could not connect: SWUpdate first talks to hawkBit before Tailscale is up
+#   (get: poll, PUT: board data).  It tries again later.
+# - stored update state: SWUpdate looks for the last result in the bootloader
+#   environment, which this board does not use; sloth-ota reports it with -c.
 errors=$(journalctl -q -b -p err -o short-monotonic --no-pager 2>&1 | grep -v \
     -e "Driver 'optee' was unable to register with bus_type 'arm_ffa'" \
-    -e "Channel get operation failed (7): 'Could not connect to server'")
+    -e "Channel [A-Za-z]* operation failed (7): 'Could not connect to server'" \
+    -e "Cannot read stored update state")
 if [ -z "$errors" ]; then
     pass "no unexpected errors"
 else
