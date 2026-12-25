@@ -170,6 +170,33 @@ if [ -z "$failed" ]; then pass "no failed units"; else fail "failed units: $(ech
 info "$(systemd-analyze 2>/dev/null | head -n 1)"
 systemd-analyze blame 2>/dev/null | head -n 5 | sed 's/^/INFO    blame /'
 
+echo "=== OTA"
+info "build    $(sed -n 's/^SLOTH_BUILD_ID = //p' /etc/buildinfo) ($(sed -n 's/^IMAGE_BASENAME = //p' /etc/buildinfo))"
+# sloth-boot-ok makes this file once sloth-health passed and the slot is verified.
+check "health gate passed in this boot" test -e /run/sloth-health-ok
+check "running slot is good" sh -c '
+    slot=$(nvbootctrl -t rootfs get-current-slot)
+    nvbootctrl -t rootfs dump-slots-info | grep "^slot: $slot,.*retry_count: 3,.*status: normal"'
+check "swupdate runs" systemctl is-active swupdate.service
+# Images built before signing lack this setting and accept unsigned .swu files.
+check "update public key installed" sh -c '
+    key=$(sed -n "s/.*public-key-file = \"\(.*\)\";/\1/p" /etc/swupdate.cfg)
+    [ -s "$key" ] && echo "$key"'
+
+echo "=== errors in the log (this boot)"
+# Every line at priority err or worse fails, except these known ones:
+# - optee: OP-TEE itself starts; only its FF-A bus variant is not available.
+# - Could not connect: hawkBit polling starts before Tailscale is up.
+errors=$(journalctl -q -b -p err -o short-monotonic --no-pager 2>&1 | grep -v \
+    -e "Driver 'optee' was unable to register with bus_type 'arm_ffa'" \
+    -e "Channel get operation failed (7): 'Could not connect to server'")
+if [ -z "$errors" ]; then
+    pass "no unexpected errors"
+else
+    fail "unexpected errors: $(echo "$errors" | wc -l)"
+    echo "$errors" | head -n 20 | sed 's/^/INFO    /'
+fi
+
 echo "=== network"
 check "r8168 loaded"            sh -c 'lsmod | grep -w r8168'
 check "eth0 has IPv4"           sh -c 'ip -4 -o addr show eth0 | grep -o "inet [0-9./]*"'

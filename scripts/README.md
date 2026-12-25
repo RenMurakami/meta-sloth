@@ -204,9 +204,14 @@ python3 -m unittest discover -s ~/yocto/meta-sloth/scripts/tests
 
 A PASS/FAIL check of a running board. It covers the boot disk and slot, the
 grown rootfs, `/data` and `/rec`, panic and watchdog reboot, the UEFI boot
-order, the rescue system, the network, the SSH policy, CUDA, TensorRT and the
-camera path. The exit status is the number of FAILs. It is written for busybox
-`sh`.
+order, the rescue system, the OTA state (build ID, health gate, slot, SWUpdate,
+update public key), errors in this boot's log, the network, the SSH policy,
+CUDA, TensorRT and the camera path. The exit status is the number of FAILs. It
+is written for busybox `sh`.
+
+The log check fails on every line at priority `err` or worse, except the known
+harmless ones listed in the script. Add a line there only after finding out why
+it is harmless.
 
 Copy it to the board first, then run it. Piping it into `sh -s` lets commands
 that read stdin eat the rest of the script. `scp` needs an sftp-server, which
