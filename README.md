@@ -283,12 +283,22 @@ public repository; see Documentation above.)
 
 ### Secrets for a build
 
-Nothing secret lives in this layer. Two files on the build host, passed in
+Nothing secret lives in this layer. Four files on the build host, passed in
 through the environment (`kas/include/sloth-common.yml`):
 
 ```bash
 export SLOTH_SSH_AUTHORIZED_KEYS=/work/sloth-authorized_keys        # public key(s) for root
 export SLOTH_ROOT_PASSWORD_HASH_FILE=/work/sloth-root-password.hash # openssl passwd -6 > that file
+export SLOTH_SWUPDATE_KEY=/work/sloth-swupdate.key                  # signs the .swu files (secret)
+export SLOTH_SWUPDATE_PUBKEY=/work/sloth-swupdate.pub               # its public half, goes into the image
+```
+
+Make the key pair once. Keep a copy of the private key off the build host:
+without it, boards that check signatures cannot be updated over the air again.
+
+```bash
+(umask 077; openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out sloth-swupdate.key)
+openssl pkey -in sloth-swupdate.key -pubout -out sloth-swupdate.pub
 ```
 
 Without the second one, `sloth-image` has no root password (keys only) and
@@ -336,12 +346,13 @@ Known open items:
 - `can0` is not configured; the CAN device tree overlay
   (`recipes-bsp/sloth-overlays`) does not exist yet. The hooks are commented out
   in `sloth-orin-nano-common.inc`.
-- OTA: `.swu` files are not signed, and there is no hawkBit/suricatta server
-  yet.
-- Automatic rollback is untested on hardware. A panic or a hung systemd now
-  ends in a reboot (`panic=10`, `sloth-watchdog`). A boot that stops in
-  emergency mode, or waits forever while systemd is still alive, does not; a
-  boot-finished check in front of `nvbootctrl verify` is planned for that.
+- OTA: a board that has our public key only installs `.swu` files signed with
+  our key. An update from hawkBit reboots the board at once; there is no
+  "not while the application is in use" yet.
+- Automatic rollback works on hardware: `sloth-health` runs before
+  `nvbootctrl verify`, and after three failed boots the other slot starts
+  (2026-12-25). A boot that stops in emergency mode is not covered, because
+  the check itself does not run there.
 - Rescue system: it boots, and is reachable over SSH, but cannot repair
   anything yet. Planned: SWUpdate to rewrite a slot from a `.swu` (USB stick or
   upload), then resetting the slot status to normal (L4TLauncher clears it on

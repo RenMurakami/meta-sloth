@@ -34,6 +34,8 @@ def run_kas(cfg, build_id, targets, log_path):
            f"KAS_BUILD_DIR={cfg.in_container(cfg.build_dir)}",
            f"SLOTH_SSH_AUTHORIZED_KEYS={cfg.in_container(cfg.keys)}",
            f"SLOTH_ROOT_PASSWORD_HASH_FILE={cfg.in_container(cfg.pwhash)}",
+           f"SLOTH_SWUPDATE_KEY={cfg.in_container(cfg.sign_key)}",
+           f"SLOTH_SWUPDATE_PUBKEY={cfg.in_container(cfg.sign_pubkey)}",
            "kas", "build", cfg.kas_config]
     for t in targets:
         cmd += ["--target", t]

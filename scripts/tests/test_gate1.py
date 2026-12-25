@@ -97,6 +97,26 @@ class Gate1Test(unittest.TestCase):
         by_check, _ = run_gate1(self.tmp, bad_sha=True)
         self.assertResult(by_check, "payload checksums", "FAIL")
 
+    def test_file_without_checksum(self):
+        by_check, _ = run_gate1(self.tmp, cap_sha=False)
+        self.assertResult(by_check, "payload checksums", "FAIL")
+        self.assertIn("tegra-bl.cap", by_check["payload checksums"]["detail"])
+
+    def test_signature(self):
+        by_check, _ = run_gate1(self.tmp)
+        self.assertResult(by_check, "signature", "PASS")
+        self.assertResult(by_check, "update public key", "PASS")
+        by_check, _ = run_gate1(self.tmp, signed_by=None)
+        self.assertResult(by_check, "signature", "FAIL")
+        by_check, _ = run_gate1(self.tmp, signed_by="someone else")
+        self.assertResult(by_check, "signature", "FAIL")
+
+    def test_public_key_in_image(self):
+        by_check, _ = run_gate1(self.tmp, board_key="someone else")
+        self.assertResult(by_check, "update public key", "FAIL")
+        by_check, _ = run_gate1(self.tmp, drop=("usr/share/swupdate/swupdate.pem",))
+        self.assertResult(by_check, "update public key", "FAIL")
+
     def test_other_build_id(self):
         by_check, _ = run_gate1(self.tmp, build_id="20200101-0000-0000000")
         self.assertResult(by_check, "build ID", "FAIL")

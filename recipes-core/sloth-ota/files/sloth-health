@@ -38,5 +38,7 @@ check "eth0 exists"       test -e /sys/class/net/eth0
 check "wlan0 exists"      test -e /sys/class/net/wlan0
 check "networkd runs"     systemctl -q is-active systemd-networkd.service
 check "wpa_supplicant"    systemctl -q is-active wpa_supplicant-nl80211@wlan0.service
+# Without SWUpdate the board could not be updated any more.
+check "swupdate runs"     systemctl -q is-active swupdate.service
 
 exit $fail

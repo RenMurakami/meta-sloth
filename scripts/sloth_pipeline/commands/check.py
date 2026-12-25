@@ -32,6 +32,7 @@ def run(args):
             results = gate1.check(files, {
                 "id": record["id"], "kind": kind, "image": img["image"],
                 "machine": record["machine"], "keys_file": cfg.keys,
+                "pubkey_file": cfg.sign_pubkey,
                 "prev": archive.previous_size(cfg.archive, kind, record["id"]),
             })
         img["gate1"] = gate1.record(kind, img["image"], results, d)

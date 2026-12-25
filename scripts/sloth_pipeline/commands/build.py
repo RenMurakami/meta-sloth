@@ -99,7 +99,7 @@ def _check_and_archive(cfg, build_id, kind, stage, sums, tegraflash):
         print(f"\nGate 1: {image}")
         results = gate1.check(src, {
             "id": build_id, "kind": kind, "image": image, "machine": cfg.machine,
-            "keys_file": cfg.keys, "prev": archive.previous_size(cfg.archive, kind, build_id),
+            "keys_file": cfg.keys, "pubkey_file": cfg.sign_pubkey, "prev": archive.previous_size(cfg.archive, kind, build_id),
         })
     img["gate1"] = gate1.record(kind, image, results, stage)
     img["status"] = "checked" if img["gate1"]["verdict"] == "pass" else "failed"

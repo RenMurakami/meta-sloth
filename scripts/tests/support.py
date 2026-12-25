@@ -12,8 +12,11 @@ import gzip
 import hashlib
 import io
 import json
+import subprocess
 import sys
 import tarfile
+import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 # Make the sloth_pipeline package importable however the tests are started.
@@ -26,6 +29,31 @@ BUILD_ID = "20261219-1200-abcdef0"
 KEY = b"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExample test@host\n"
 # A crypt(3)-shaped value; not the hash of any password.
 PWHASH = "$6$saltsalt$" + "x" * 86
+
+
+@lru_cache(maxsize=None)
+def key_pair(name):
+    """A throwaway RSA key pair as (private, public) PEM, one per name."""
+    with tempfile.TemporaryDirectory() as tmp:
+        key = Path(tmp) / "key"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt",
+                        "rsa_keygen_bits:2048", "-out", str(key)],
+                       check=True, capture_output=True)
+        pub = subprocess.run(["openssl", "pkey", "-in", str(key), "-pubout"],
+                             check=True, capture_output=True).stdout
+        return key.read_bytes(), pub
+
+
+def sign(data, name):
+    """Sign data the way meta-swupdate does with SWUPDATE_SIGNING = "RSA-PSS"."""
+    with tempfile.TemporaryDirectory() as tmp:
+        key, d = Path(tmp) / "key", Path(tmp) / "data"
+        key.write_bytes(key_pair(name)[0])
+        d.write_bytes(data)
+        return subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(key),
+                               "-sigopt", "rsa_padding_mode:pss",
+                               "-sigopt", "rsa_pss_saltlen:-2", str(d)],
+                              check=True, capture_output=True).stdout
 
 
 def newc(entries):
@@ -42,7 +70,7 @@ def newc(entries):
 
 
 def rootfs_targz(image, kind, shadow_pw=PWHASH, key_mode=0o600, hwrevision=MACHINE,
-                 build_id=BUILD_ID, drop=()):
+                 build_id=BUILD_ID, board_key="ours", drop=()):
     """A rootfs .tar.gz holding the files Gate 1 looks at (minus those in drop)."""
     files = {
         "etc/buildinfo": (f"-----------------------\nBuild Configuration:  |\n"
@@ -54,6 +82,7 @@ def rootfs_targz(image, kind, shadow_pw=PWHASH, key_mode=0o600, hwrevision=MACHI
         "root/.ssh/authorized_keys": KEY,
         "usr/lib/firmware/rtl8822_setting.bin": b"\x00" * 16,
         "usr/lib/udev/rules.d/61-sloth-bootdisk.rules": b"# rule\n",
+        "usr/share/swupdate/swupdate.pem": key_pair(board_key)[1],
     }
     if kind == "prod":
         files["etc/ssh/sshd_config.d/10-sloth-hardening.conf"] = b"PasswordAuthentication no\n"
@@ -70,7 +99,7 @@ def rootfs_targz(image, kind, shadow_pw=PWHASH, key_mode=0o600, hwrevision=MACHI
     return buf.getvalue()
 
 
-def sw_description(rootfs_name, rootfs_sha, lua_sha, machine=MACHINE,
+def sw_description(rootfs_name, rootfs_sha, lua_sha, cap_sha, machine=MACHINE,
                    device="/dev/disk/sloth-boot"):
     """Two slots, each writing the other one, as OE4T's sw-description does."""
     slots = []
@@ -89,6 +118,7 @@ def sw_description(rootfs_name, rootfs_sha, lua_sha, machine=MACHINE,
                     {{
                         filename = "tegra-bl.cap";
                         path = "/boot/efi/EFI/UpdateCapsule/TEGRA_BL.Cap";
+                        {cap_sha}
                     }}
                 );
                 scripts: (
@@ -105,7 +135,7 @@ def sw_description(rootfs_name, rootfs_sha, lua_sha, machine=MACHINE,
 
 
 def make_build(tmp, kind="prod", sw_machine=MACHINE, device="/dev/disk/sloth-boot",
-               bad_sha=False, manifest_extra=(), testdata=None, drop_member=None,
+               bad_sha=False, cap_sha=True, signed_by="ours", manifest_extra=(), testdata=None, drop_member=None,
                **rootfs_args):
     """Write a fake build into tmp; return (files, exp) as gate1.check() takes them."""
     image = "sloth-image" if kind == "prod" else "sloth-image-dev"
@@ -115,12 +145,16 @@ def make_build(tmp, kind="prod", sw_machine=MACHINE, device="/dev/disk/sloth-boo
     rootfs_sha = hashlib.sha256(rootfs).hexdigest()
     if bad_sha:
         rootfs_sha = "0" * 64
-    members = [
-        ("sw-description", sw_description(rootfs_name, rootfs_sha,
-                                          hashlib.sha256(lua).hexdigest(),
-                                          machine=sw_machine, device=device)),
+    cap = b"CAPSULE"
+    cap_line = f'sha256 = "{hashlib.sha256(cap).hexdigest()}";' if cap_sha else ""
+    desc = sw_description(rootfs_name, rootfs_sha, hashlib.sha256(lua).hexdigest(), cap_line,
+                          machine=sw_machine, device=device)
+    members = [("sw-description", desc)]
+    if signed_by:
+        members.append(("sw-description.sig", sign(desc, signed_by)))
+    members += [
         (rootfs_name, rootfs),
-        ("tegra-bl.cap", b"CAPSULE"),
+        ("tegra-bl.cap", cap),
         (f"tegra-espimage-{MACHINE}.tar.gz", b"ESP"),
         ("tegra-swupdate-script.lua", lua),
     ]
@@ -139,6 +173,8 @@ def make_build(tmp, kind="prod", sw_machine=MACHINE, device="/dev/disk/sloth-boo
         "TNSPEC_MACHINE": "jetson-orin-nano-devkit-super", "TEGRA_MINIMAL_BOOT": "0"}))
     keys = tmp / "sloth-authorized_keys"
     keys.write_bytes(KEY)
+    pubkey = tmp / "sloth-swupdate.pub"
+    pubkey.write_bytes(key_pair("ours")[1])
     exp = {"id": BUILD_ID, "kind": kind, "image": image, "machine": MACHINE,
-           "keys_file": keys, "prev": None}
+           "keys_file": keys, "pubkey_file": pubkey, "prev": None}
     return files, exp

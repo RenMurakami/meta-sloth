@@ -32,11 +32,20 @@ software =
 					{
 						filename = "tegra-bl.cap";
 						path = "@@TEGRA_SWUPDATE_CAPSULE_INSTALL_PATH@@";
+						sha256 = "$swupdate_get_sha256(tegra-bl.cap)";
 						properties = {create-destination = "true";}
 						name = "tegra-bootloader-capsule"
 						version = "@@TEGRA_SWUPDATE_BOOTLOADER_VERSION@@"
+					},
+					{
+						filename = "@@ESP_ARCHIVE@@";
+						type = "archive";
+						installed-directly = true;
+						path = "/boot/efi";
+						name = "tegra-bootloader-capsule";
+						version = "@@TEGRA_SWUPDATE_BOOTLOADER_VERSION@@";
+						sha256 = "$swupdate_get_sha256(@@ESP_ARCHIVE@@)";
 					}
-					@@OPTIONAL_ESP_UPDATE@@
 				);
 				scripts: (
 					{
@@ -74,11 +83,20 @@ software =
 					{
 						filename = "tegra-bl.cap";
 						path = "@@TEGRA_SWUPDATE_CAPSULE_INSTALL_PATH@@";
+						sha256 = "$swupdate_get_sha256(tegra-bl.cap)";
 						properties = {create-destination = "true";}
 						name = "tegra-bootloader-capsule"
 						version = "@@TEGRA_SWUPDATE_BOOTLOADER_VERSION@@"
+					},
+					{
+						filename = "@@ESP_ARCHIVE@@";
+						type = "archive";
+						installed-directly = true;
+						path = "/boot/efi";
+						name = "tegra-bootloader-capsule";
+						version = "@@TEGRA_SWUPDATE_BOOTLOADER_VERSION@@";
+						sha256 = "$swupdate_get_sha256(@@ESP_ARCHIVE@@)";
 					}
-					@@OPTIONAL_ESP_UPDATE@@
 				);
 				scripts: (
 					{

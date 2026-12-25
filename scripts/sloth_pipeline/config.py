@@ -24,6 +24,8 @@ DEFAULT_MACHINE = "sloth-orin-nano-nvme"
 DEFAULT_BUILD_DIR = "build-sloth"
 DEFAULT_KEYS = "sloth-authorized_keys"
 DEFAULT_PWHASH = "sloth-root-password.hash"
+DEFAULT_SIGN_KEY = "sloth-swupdate.key"
+DEFAULT_SIGN_PUBKEY = "sloth-swupdate.pub"
 DEFAULT_DOCKER_IMAGE = "yocto-jetson:wrynose"
 
 
@@ -49,6 +51,11 @@ class Config:
         self.pwhash = self.inside_ws(os.environ.get("SLOTH_ROOT_PASSWORD_HASH_FILE",
                                                     DEFAULT_PWHASH),
                                      "SLOTH_ROOT_PASSWORD_HASH_FILE")
+        self.sign_key = self.inside_ws(os.environ.get("SLOTH_SWUPDATE_KEY", DEFAULT_SIGN_KEY),
+                                       "SLOTH_SWUPDATE_KEY")
+        self.sign_pubkey = self.inside_ws(os.environ.get("SLOTH_SWUPDATE_PUBKEY",
+                                                         DEFAULT_SIGN_PUBKEY),
+                                          "SLOTH_SWUPDATE_PUBKEY")
         self.docker_image = os.environ.get("YOCTO_IMAGE", DEFAULT_DOCKER_IMAGE)
 
         if need_build:
@@ -82,11 +89,13 @@ class Config:
             if not (self.ws / part).is_file():
                 die(f"kas file {part} not found in {self.ws}")
         for p, name in ((self.keys, "SLOTH_SSH_AUTHORIZED_KEYS"),
-                        (self.pwhash, "SLOTH_ROOT_PASSWORD_HASH_FILE")):
+                        (self.pwhash, "SLOTH_ROOT_PASSWORD_HASH_FILE"),
+                        (self.sign_key, "SLOTH_SWUPDATE_KEY"),
+                        (self.sign_pubkey, "SLOTH_SWUPDATE_PUBKEY")):
             if not p.is_file():
                 die(f"{name}: {p} not found.  The pipeline builds both images with a "
-                    f"root key and a root password; see meta-sloth/README.md, "
-                    f"'Secrets for a build'.")
+                    f"root key and a root password, and signs the .swu; see "
+                    f"meta-sloth/README.md, 'Secrets for a build'.")
         if not self.archive.is_dir():
             die(f"archive {self.archive} does not exist; create it first "
                 f"(mkdir -p {self.archive})")

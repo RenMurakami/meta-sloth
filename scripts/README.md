@@ -56,10 +56,12 @@ not see the archive. It starts the container itself.
   [yocto-jetson-buildenv](https://github.com/RenMurakami/yocto-jetson-buildenv),
   and `docker/yocto-shell.sh` in the workspace (the directory that holds
   `meta-sloth`).
-- **Secrets:** two files in the workspace, described in the main README under
+- **Secrets:** four files in the workspace, described in the main README under
   [Secrets for a build](../README.md#secrets-for-a-build): the root SSH public
-  key (`sloth-authorized_keys`) and the root password hash
-  (`sloth-root-password.hash`). The pipeline builds both images with both.
+  key (`sloth-authorized_keys`), the root password hash
+  (`sloth-root-password.hash`) and the key pair that signs updates
+  (`sloth-swupdate.key`, `sloth-swupdate.pub`). The pipeline builds both
+  images with all of them.
 - **Archive:** a directory for the builds, named by `SLOTH_ARCHIVE`. On WSL
   put it on a Windows drive: the WSL disk does not shrink when old builds are
   deleted.
@@ -103,6 +105,8 @@ All settings are environment variables. Only `SLOTH_ARCHIVE` is required.
 | `SLOTH_KAS_BUILD_DIR` | `build-sloth` | The build directory, inside the workspace. |
 | `SLOTH_SSH_AUTHORIZED_KEYS` | `sloth-authorized_keys` | The root public key file, inside the workspace. |
 | `SLOTH_ROOT_PASSWORD_HASH_FILE` | `sloth-root-password.hash` | The root password hash file, inside the workspace. |
+| `SLOTH_SWUPDATE_KEY` | `sloth-swupdate.key` | The private key that signs the `.swu` files, inside the workspace. |
+| `SLOTH_SWUPDATE_PUBKEY` | `sloth-swupdate.pub` | Its public half, installed in the image. |
 | `YOCTO_IMAGE` | `yocto-jetson:wrynose` | The build container image. |
 
 You can write path settings as host paths or in the container's spelling
@@ -168,10 +172,12 @@ each one.
 | `.swu` contents | the rootfs, capsule, ESP (L4TLauncher) or Lua script is missing |
 | sw-description machine | it is for another machine |
 | sw-description slots (F4) | the slots are not `/dev/disk/sloth-boot/APP{,_b}` |
-| payload checksums | a sha256 in sw-description does not match the payload |
+| payload checksums | a sha256 in sw-description is missing or does not match the payload |
+| signature | the `.swu` is not signed, or not with our key |
 | build ID | `/etc/buildinfo` is missing, or it comes from another build |
 | root password | it is empty (only a warning when locked) |
 | root `authorized_keys` | it is missing (`sloth-image`; a warning on the dev image), its mode is not 600, or it differs from the key file |
+| update public key | the image does not hold our public key, so the next OTA would be refused |
 | sshd policy | the hardening drop-in is missing (`sloth-image`) |
 | Wi-Fi setting file (F5) | `rtl8822_setting.bin` is missing |
 | boot-disk links (F4) | `61-sloth-bootdisk.rules` is missing |
@@ -188,7 +194,7 @@ a test in [`tests/test_gate1.py`](tests/test_gate1.py).
 ### Tests
 
 The tests build small fake `.swu` files and run Gate 1 on them. They need no
-build, board or container, and use only the Python standard library.
+build, board or container, only Python and the `openssl` command.
 
 ```bash
 python3 -m unittest discover -s ~/yocto/meta-sloth/scripts/tests

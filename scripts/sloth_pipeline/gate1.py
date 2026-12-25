@@ -10,7 +10,9 @@ why each one matters).
 
 import json
 import re
+import subprocess
 import tarfile
+import tempfile
 from pathlib import Path
 
 from .common import human
@@ -24,7 +26,9 @@ BENCH_PACKAGES = ("gdb", "strace", "gst-perf", "gst-shark")
 SIZE_WARN = 0.15
 
 # Rootfs files Gate 1 reads (paths without the leading "./").
-READ_FILES = ("etc/buildinfo", "etc/shadow", "etc/hwrevision", "root/.ssh/authorized_keys")
+PUBKEY_ON_BOARD = "usr/share/swupdate/swupdate.pem"
+READ_FILES = ("etc/buildinfo", "etc/shadow", "etc/hwrevision", "root/.ssh/authorized_keys",
+              PUBKEY_ON_BOARD)
 # Rootfs files Gate 1 only needs to exist.  usrmerge puts /lib under /usr/lib.
 EXIST_FILES = {
     "wifi": ("usr/lib/firmware/rtl8822_setting.bin", "lib/firmware/rtl8822_setting.bin"),
@@ -66,6 +70,19 @@ def parse_buildinfo(data):
         if sep and re.fullmatch(r"[A-Z0-9_]+", k.strip()):
             out[k.strip()] = v.strip()
     return out
+
+
+def signature_ok(pubkey, data, sig):
+    """Check an RSA-PSS signature the way SWUpdate on the board does."""
+    with tempfile.TemporaryDirectory() as tmp:
+        d, s = Path(tmp) / "data", Path(tmp) / "sig"
+        d.write_bytes(data)
+        s.write_bytes(sig)
+        return subprocess.run(
+            ["openssl", "dgst", "-sha256", "-verify", str(pubkey),
+             "-sigopt", "rsa_padding_mode:pss", "-sigopt", "rsa_pss_saltlen:-2",
+             "-signature", str(s), str(d)],
+            capture_output=True).returncode == 0
 
 
 # ---------------------------------------------------------------------------
@@ -151,6 +168,9 @@ def _check_package(swu, exp, report):
         bad = []
         if "$swupdate_get_sha256" in swdesc:
             bad.append("unexpanded $swupdate_get_sha256")
+        # A board that checks signatures refuses a file without a sha256.
+        for name in sorted(set(re.findall(r'filename\s*=\s*"([^"]+)"', swdesc)) - set(sums)):
+            bad.append(f"no sha256 for {name}")
         for name, want in sums.items():
             if name == rootfs_name:
                 got = rootfs_sha
@@ -162,11 +182,29 @@ def _check_package(swu, exp, report):
                 bad.append(name)
         if bad or not sums:
             report.add("payload checksums", "FAIL",
-                       ("mismatch: " + ", ".join(bad)) if bad else "no sha256 in sw-description")
+                       ("wrong: " + ", ".join(bad)) if bad else "no sha256 in sw-description")
         else:
             report.add("payload checksums", "PASS", f"{len(sums)} sha256 match sw-description")
 
+        _check_signature(f, members, exp, report)
+
     return found
+
+
+def _check_signature(f, members, exp, report):
+    """The board only installs a .swu signed with our key."""
+    pubkey = exp.get("pubkey_file")
+    if "sw-description.sig" not in members:
+        report.add("signature", "FAIL", "not signed; the board would refuse it")
+    elif list(members)[:2] != ["sw-description", "sw-description.sig"]:
+        report.add("signature", "FAIL", "sw-description.sig is not the second file")
+    elif not pubkey or not pubkey.is_file():
+        report.add("signature", "FAIL", "no public key to check it with")
+    elif not signature_ok(pubkey, read_member(f, members, "sw-description"),
+                          read_member(f, members, "sw-description.sig")):
+        report.add("signature", "FAIL", f"does not match {pubkey.name}")
+    else:
+        report.add("signature", "PASS", f"RSA-PSS, matches {pubkey.name}")
 
 
 def _check_rootfs(found, exp, report):
@@ -218,6 +256,17 @@ def _check_rootfs(found, exp, report):
     else:
         n = len([line for line in ak["data"].splitlines() if line.strip()])
         report.add("root authorized_keys", "PASS", f"{n} key(s), mode 600")
+
+    # The key this image will check the next update with.
+    pem, pubkey = data(PUBKEY_ON_BOARD), exp.get("pubkey_file")
+    if pem is None:
+        report.add("update public key", "FAIL",
+                   "missing: SWUpdate would not start, or accept unsigned updates")
+    elif not pubkey or not pubkey.is_file() or pem.strip() != pubkey.read_bytes().strip():
+        report.add("update public key", "FAIL",
+                   "not our key; the next update would be refused")
+    else:
+        report.add("update public key", "PASS", f"{pubkey.name} is in the image")
 
     if kind == "prod":
         if exists("hardening"):
