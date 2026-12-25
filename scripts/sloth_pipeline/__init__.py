@@ -10,8 +10,8 @@ Modules:
   kas         running kas in the build container, and its outputs
   swu         reading a .swu (newc cpio) and the rootfs inside it
   gate1       Gate 1: the board-free checks of a .swu
-  board       running commands on the board over SSH
+  board       the board over SSH: commands, installing a .swu, reboot
   gate2       Gate 2: the checks on the running board
   archive     the build archive ($SLOTH_ARCHIVE/<ID>/)
-  commands/   one module per subcommand (build, check, gate2, list)
+  commands/   one module per subcommand (build, check, deploy, gate2, list)
 """

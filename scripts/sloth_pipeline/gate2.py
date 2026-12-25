@@ -2,16 +2,34 @@
 
 The checks themselves are in scripts/sloth-target-check.sh, which runs on the
 board and prints one PASS, FAIL or INFO line per check.  This module sends it,
-reads the result and decides.
+reads the result, decides and writes the result into the archive.
 """
 
+import datetime
+import json
+
 from . import board
-from .config import LAYER_DIR
+from .common import write_json
+from .config import IMAGES, LAYER_DIR
 
 SCRIPT = LAYER_DIR / "scripts" / "sloth-target-check.sh"
 # /tmp on the board is RAM: nothing is left after a reboot.
 ON_BOARD = "/tmp/sloth-target-check.sh"
 SUMMARY = "=== summary:"
+
+
+def check(address, archive, build_id, image):
+    """Run Gate 2 on the build the board runs, and save it.  True if it passed."""
+    print(f"Gate 2: {image} {build_id}")
+    text = run_checks(address)
+    failed = failures(text)
+    result = "FAIL" if failed else "PASS"
+    print(short_report(text), end="")
+    print(f"  => {result} ({len(failed)} FAIL)")
+    saved = record(archive / build_id, image, text, failed)
+    print(f"\nsloth-pipeline: {build_id}: Gate 2 {result}  -> "
+          + (str(saved) if saved else "not saved: this build is not in the archive"))
+    return not failed
 
 
 def run_checks(address):
@@ -41,3 +59,28 @@ def short_report(text):
             continue
         lines.append("  " + line)
     return "\n".join(lines) + "\n"
+
+
+def record(build_dir, image, text, failed):
+    """Write gate2-<kind>.txt and the "gate2" part of build.json.
+
+    Return the path of the report, or None if the archive has no such build.
+    """
+    kind = next((k for k, name in IMAGES.items() if name == image), None)
+    bj = build_dir / "build.json"
+    build = json.loads(bj.read_text()) if bj.is_file() else {}
+    img = build.get("images", {}).get(kind)
+    if img is None:
+        return None
+    report = build_dir / f"gate2-{kind}.txt"
+    report.write_text(text)
+    img["gate2"] = {
+        "verdict": "fail" if failed else "pass",
+        "checked": datetime.datetime.now().isoformat(timespec="seconds"),
+        "failed": failed,
+    }
+    # A build that failed Gate 1 stays failed.
+    if img.get("status") != "failed":
+        img["status"] = "rejected" if failed else "verified"
+    write_json(bj, build)
+    return report
