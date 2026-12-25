@@ -201,7 +201,9 @@ IMAGE_ROOTFS_MAXSIZE = "${@int(d.getVar('ROOTFSPART_SIZE')) // 1024}"
 # The .swu itself is built by sloth-image-swupdate / sloth-image-dev-swupdate
 # (dynamic-layers/meta-swupdate).  The guard keeps the image buildable in a
 # layer set without meta-swupdate.
-SLOTH_OTA_PACKAGES = "swupdate swupdate-client tegra-redundant-boot"
+# sloth-ota         remembers which slot an update wrote, and picks the result
+#                   to report to hawkBit
+SLOTH_OTA_PACKAGES = "swupdate swupdate-client tegra-redundant-boot sloth-ota"
 IMAGE_INSTALL:append = " ${@bb.utils.contains('BBFILE_COLLECTIONS', 'swupdate', d.getVar('SLOTH_OTA_PACKAGES'), '', d)}"
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run by nv_update_verifier.service.  If this fails, the board reboots.
+/usr/sbin/sloth-health || exit 1
+/usr/sbin/nvbootctrl verify || exit 1
+
+# This boot is good: let SWUpdate talk to hawkBit (50-sloth-hawkbit).
+touch /run/sloth-health-ok
+systemctl --no-block restart swupdate.service
+exit 0

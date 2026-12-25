@@ -1,0 +1,19 @@
+#!/bin/sh
+# Run by SWUpdate (-p) after a successful update from hawkBit: note the slot
+# it wrote, then reboot into it.
+MEMO="${1:-/data/ota/installed-slot}"
+
+# The update always goes to the slot that is not running.
+case "$(nvbootctrl get-current-slot)" in
+    0) target=1 ;;
+    1) target=0 ;;
+    *) exit 1 ;;
+esac
+
+# No memo, no reboot: an update that is never reported gets installed again.
+echo "$target" > "$MEMO" || exit 1
+sync
+
+# Stay off hawkBit until the new slot has booted.
+rm -f /run/sloth-health-ok
+systemctl --no-block reboot
