@@ -14,7 +14,7 @@ SECRETS = ("sloth-authorized_keys", "sloth-root-password.hash",
 
 # Stands in for the sloth-pipeline of the commit that is built.  Status 0: a good
 # build, 1: Gate 1 fails for the dev image, 2: it stops before it has an ID.
-FAKE_PIPELINE = """import datetime, json, os, subprocess, sys
+FAKE_PIPELINE = """import datetime, hashlib, json, os, subprocess, sys
 from pathlib import Path
 status = %d
 archive = Path(os.environ["SLOTH_ARCHIVE"])
@@ -30,8 +30,12 @@ build.mkdir()
 images = {}
 for kind, verdict in (("prod", "pass"), ("dev", "fail" if status else "pass")):
     (build / f"gate1-{kind}.txt").write_text(f"Gate 1 {kind}: {verdict}\\n")
-    images[kind] = {"gate1": {"verdict": verdict}}
+    images[kind] = {"gate1": {"verdict": verdict}, "files": {"swu": f"{kind}.swu"},
+                    "status": "checked" if verdict == "pass" else "failed"}
+(build / "prod.swu").write_bytes(b"the update")
+(build / "SHA256SUMS").write_text(hashlib.sha256(b"the update").hexdigest() + "  prod.swu\\n")
 json.dump({"id": build.name, "started": datetime.datetime.now().isoformat(timespec="seconds"),
+           "status": "failed" if status else "checked", "machine": "other",
            "kas_exit": 0, "images": images, "kas_config": os.environ["SLOTH_KAS_CONFIG"],
            "repos": {"workspace": {"commit": commit, "dirty": False}}},
           open(build / "build.json", "w"))
@@ -89,9 +93,9 @@ class GithubTestCase(unittest.TestCase):
         return subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"],
                               capture_output=True, text=True).stdout.strip()
 
-    def sent(self, name):
+    def sent(self, name, branch="ci-log"):
         """A file of the result on "GitHub", or None."""
-        r = subprocess.run(["git", "-C", f"{self.tmp}/ws.git", "show", f"ci-log:{name}"],
+        r = subprocess.run(["git", "-C", f"{self.tmp}/ws.git", "show", f"{branch}:{name}"],
                            capture_output=True, text=True)
         return None if r.returncode else r.stdout
 

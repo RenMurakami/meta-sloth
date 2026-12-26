@@ -1,6 +1,6 @@
 """The page that GitHub shows for a result."""
 
-from sloth_pipeline.steps.step8_report.collect_results import TITLES
+from sloth_pipeline.steps.step8_report.make_report import TITLES
 
 
 def format_summary(title, commit, parts):

@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 
 import fake_swu  # also makes sloth_pipeline importable
-from sloth_pipeline.steps.step8_report.collect_results import TITLES
-from sloth_pipeline.steps.step8_report.write_report_files import WORKFLOW, write_report_files
+from sloth_pipeline.steps.step8_report.make_report import TITLES, make_report
+from sloth_pipeline.steps.step8_report.write_report_files import WORKFLOWS, write_report_files
 from sloth_pipeline.tools.github.actions_page_url import actions_page_url
 
 VALUES = [(fake_swu.PWHASH, "<password-hash>"), ("alice", "<user>")]
@@ -20,7 +20,7 @@ class WriteFilesTest(unittest.TestCase):
         self.dest = Path(tmp.name)
 
     def write(self, **parts):
-        return write_report_files(self.dest, "ID", "c0ffee", parts, VALUES)
+        write_report_files(self.dest, make_report("ci", "ID", "c0ffee", parts), VALUES)
 
     def show(self, part):
         return subprocess.run(["bash", "show.sh", part], cwd=self.dest, capture_output=True,
@@ -39,7 +39,7 @@ class WriteFilesTest(unittest.TestCase):
         values = [("secret-name", "<pc-name>")]
         # Glued to other letters, so mask_private_values() does not see a whole word.
         parts = {"build": (False, "a\nxsecret-namex\n")}
-        write_report_files(self.dest, "ID", "c0ffee", parts, values)
+        write_report_files(self.dest, make_report("ci", "ID", "c0ffee", parts), values)
         text = (self.dest / "build.txt").read_text()
         self.assertIn("This log is not shown", text)
         self.assertIn("pc-name", text)
@@ -57,10 +57,16 @@ class WriteFilesTest(unittest.TestCase):
         self.assertEqual(first, "::stop-commands::" + last.strip(":"))
 
     def test_every_part_has_a_step(self):
-        workflow = (WORKFLOW / "ci-log.yml").read_text()
+        workflows = "".join(path.read_text() for path in sorted(WORKFLOWS.glob("*.yml")))
         for part, title in TITLES.items():
-            self.assertIn(f"run: bash show.sh {part}\n", workflow)
-            self.assertIn(title, workflow)
+            self.assertIn(f"run: bash show.sh {part}\n", workflows)
+            self.assertIn(title, workflows)
+
+    def test_the_state_goes_with_the_result(self):
+        good, bad = {"delivery": (True, "")}, {"delivery": (False, "")}
+        for parts, finished, state in ((good, True, "success"), (good, False, "pending"),
+                                       (bad, True, "failure"), (bad, False, "failure")):
+            self.assertEqual(make_report("cd", "ID", "c0ffee", parts, finished).state, state)
 
     def test_actions_page(self):
         page = "https://github.com/o/r/actions?query=branch%3Aci-log"

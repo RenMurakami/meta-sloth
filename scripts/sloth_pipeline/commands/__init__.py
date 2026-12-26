@@ -7,6 +7,7 @@ To add a command: a new file here, and its function in COMMANDS.
 """
 
 from .build_command import build_command
+from .cd_command import cd_command
 from .check_command import check_command
 from .ci_command import ci_command
 from .deploy_command import deploy_command
@@ -21,6 +22,7 @@ from .rollback_command import rollback_command
 COMMANDS = (
     build_command,
     ci_command,
+    cd_command,
     report_command,
     hook_command,
     check_command,

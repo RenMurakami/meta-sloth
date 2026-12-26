@@ -39,6 +39,7 @@ Which steps a command runs:
 | Command | 1 checkout | 2 build | 3 Gate 1 | 4 install | 5 Gate 2 | 6 Gate 4 | 7 rollback | 8 report |
 |---|---|---|---|---|---|---|---|---|
 | `ci` | ✔ | ✔ | ✔ | | | | | ✔ |
+| `cd` | ✔ | | | ✔ | | | | ✔ |
 | `build` | | ✔ | ✔ | | | | | |
 | `deploy` | | | | ✔ | ✔ | ✔ | on a failure | |
 
@@ -100,6 +101,7 @@ $S build                            # sloth-image and sloth-image-dev
 $S build --image prod               # only sloth-image (or --image dev)
 $S build --image prod --tegraflash  # also keep the flash bundle (release, full reflash)
 $S ci                               # build what is on GitHub, show the result there
+$S cd dev                           # deliver the build of ci to the board, through hawkBit
 $S report <ID>                      # send the result of a CI build to GitHub again
 $S hook dev                         # from now on, a push of dev starts ci by itself
 $S list                             # one line per archived build
@@ -114,6 +116,7 @@ $S rollback                         # go back to the build in the other slot
 |---|---|
 | `build [--image both\|prod\|dev] [--tegraflash]` | Build, Gate 1, archive. `--image` defaults to `both`. `--tegraflash` also archives the tegraflash bundle (about 2.5 GB per image). |
 | `ci [commit] [--once] [--background]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there, then show the result on GitHub Actions. Default: the current branch, which must be pushed. `--once` skips a commit that CI has built already. `--background` returns at once and implies `--once`. See [CI](#ci). |
+| `cd [commit]` | Put the build that passed `ci` into hawkBit and assign it to the board. It builds nothing. Default: the current branch, which must be pushed. See [CD](#cd). |
 | `hook [branch ...] [--remove]` | Start `ci` by itself after a push of these workspace branches. Without a branch it shows the present setting. See [CI after a push](#ci-after-a-push). |
 | `report <ID> [--preview DIR]` | Send the result of an archived build to GitHub Actions again. With `--preview` it sends nothing and writes the files into `DIR`. |
 | `check <ID>` | Run Gate 1 again on an archived build, after Gate 1 itself changed. It rewrites `gate1-*.txt` and the Gate 1 results in `build.json`. |
@@ -123,7 +126,7 @@ $S rollback                         # go back to the build in the other slot
 | `rollback` | Save the board's log, switch to the other slot and reboot. It installs nothing. |
 | `list` | Show every archived build: status (see [Gate 2](#gate-2)) and `.swu` size of each image, and the meta-sloth commit. Interrupted builds are listed as incomplete. |
 
-Exit status: 0 for success. 1 when the build or a gate failed. 2 for a
+Exit status: 0 for success. 1 when the build, a gate or the delivery failed. 2 for a
 setting or usage error, such as `SLOTH_ARCHIVE` not being set, or when the
 board cannot be reached.
 
@@ -142,6 +145,9 @@ All settings are environment variables. Only `SLOTH_ARCHIVE` is required, and
 | `SLOTH_KAS_BUILD_DIR` | `build-sloth` | The build directory, inside the workspace. |
 | `SLOTH_KAS_WORK_DIR` | none | Where kas clones the layers, inside the workspace. Only for a kas configuration that fetches them. |
 | `SLOTH_CI_DIR` | `~/sloth-ci` | The directory of `ci`. It must be outside the workspace. |
+| `SLOTH_HAWKBIT_URL` | `http://localhost:8080` | The hawkBit server, for `cd`. |
+| `SLOTH_HAWKBIT_LOGIN` | `~/sloth-ota/.env` | A file with the lines `HAWKBIT_USER=...` and `HAWKBIT_PASSWORD=...`. The password is never printed. |
+| `SLOTH_HAWKBIT_TARGET` | `sloth-01` | The name of the board in hawkBit. |
 | `SLOTH_SSH_AUTHORIZED_KEYS` | `sloth-authorized_keys` | The root public key file, inside the workspace. |
 | `SLOTH_ROOT_PASSWORD_HASH_FILE` | `sloth-root-password.hash` | The root password hash file, inside the workspace. |
 | `SLOTH_SWUPDATE_KEY` | `sloth-swupdate.key` | The private key that signs the `.swu` files, inside the workspace. |
@@ -204,6 +210,35 @@ failed CI does not undo it.
 stores the `SLOTH_*` settings of your shell in it, because an editor that pushes
 may not have them. Run `hook` again after changing one. The file is not on
 GitHub, so every clone needs its own. `hook --remove` deletes it.
+
+### CD
+
+`sloth-pipeline cd` gives the board the build that passed CI, the way an update
+reaches it in the field. `deploy` is the quick way on the bench, over SSH.
+
+1. It waits for a CI run to finish, then looks for the build of the commit in the
+   archive. It never builds. A merge commit gets the build of the commit with
+   the same files. It stops if there is no such build, if CI failed, or if the
+   build failed on the board before.
+2. It puts `sloth-image` into hawkBit: a software module with the `.swu`, and a
+   distribution set, both with the build ID as version.
+3. It assigns the distribution set to the board.
+4. It sends the result to GitHub, like `ci`. The run of the workflow `cd` is on
+   the **Actions** page, and the commit gets a yellow dot: delivered, but the
+   board has not started the build yet.
+
+The board fetches the build by itself, writes it into the other slot and starts
+it at the next power-on. If it does not start, the board goes back.
+
+If hawkBit does not answer, `cd` tries again after 30 seconds. After three tries
+it stops, and the commit gets a cross. You can run `cd` again at any time: what
+is done already is left out.
+
+Each delivery adds about 1 GB to the disk of hawkBit, and hawkBit takes 20 GB in
+all (its setting `maxArtifactStorage`). Delete old distribution sets and software
+modules there from time to time.
+
+The result travels on the branch `cd-log`, as that of CI does on `ci-log`.
 
 ### Build ID
 
@@ -381,8 +416,8 @@ more than 120 lines.
 ### Tests
 
 The tests run Gate 1 on small fake `.swu` files, `build` with a fake container,
-CI with a local directory in place of GitHub, and the commands for the board on
-a fake board. They need no build, board or container, only Python, Git and the
+CI with a local directory in place of GitHub, CD with a small fake hawkBit, and
+the commands for the board on a fake board. They need no build, board or container, only Python, Git and the
 `openssl` command.
 
 ```bash

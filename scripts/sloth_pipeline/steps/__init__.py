@@ -9,6 +9,7 @@
   step7_rollback    go back to the old build; only if a gate on the board failed
   step8_report      show the result on GitHub
 
-A command runs some of them: `ci` 1, 2, 3 and 8; `build` 2 and 3; `deploy` 4 to 7.
+A command runs some of them: `ci` 1, 2, 3 and 8; `cd` 1, 4 and 8;
+`build` 2 and 3; `deploy` 4 to 7.
 In a folder there is one file per job.
 """

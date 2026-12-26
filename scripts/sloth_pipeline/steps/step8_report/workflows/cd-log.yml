@@ -1,0 +1,38 @@
+# Shows the result of a delivery to the board.  It ran on a PC, not here: only the
+# PC reaches hawkBit and the board.  `sloth-pipeline cd` pushed this commit; it holds
+# only the logs, without private values, and this file.
+name: cd
+
+on:
+  push:
+    branches: [cd-log]
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  result:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Delivery to hawkBit
+        run: bash show.sh delivery
+
+      # The commit that was delivered gets a check mark, a cross, or a yellow dot
+      # while the board has not started it yet.
+      - name: Summary and commit status
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$(cat commit)" \
+            -f state="$(cat state)" \
+            -f context="cd (delivery to the board)" \
+            -f description="$(cat title)" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

@@ -3,7 +3,8 @@
 Run the tests with:  python3 -m unittest discover -s meta-sloth/scripts/tests
 
 The other shared files each stand in for one thing the pipeline works with:
-fake_swu.py (builds) and fake_github.py (the workspace and GitHub).
+fake_swu.py (builds), fake_github.py (the workspace and GitHub) and
+fake_hawkbit.py (the update server).
 """
 
 import contextlib

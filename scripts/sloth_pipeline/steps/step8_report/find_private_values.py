@@ -22,6 +22,10 @@ def find_private_values(cfg):
     for line in _lines(cfg.sign_key):
         if not line.startswith("-----"):
             found[line] = "<private-key>"
+    for line in _lines(cfg.hawkbit_login):
+        name, _, value = line.partition("=")
+        if "PASSWORD" in name:
+            found[value.strip("'\"")] = "<server-password>"
     return sorted(((v, new) for v, new in found.items()
                    if len(v) > 2 and v not in ("root", "localhost")),
                   key=lambda item: -len(item[0]))

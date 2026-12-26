@@ -26,9 +26,9 @@ from sloth_pipeline.steps.step1_checkout.find_commit import find_commit
 from sloth_pipeline.steps.step1_checkout.find_pushed_branch import find_pushed_branch
 from sloth_pipeline.steps.step2_build.build_checked_out_commit import build_checked_out_commit
 from sloth_pipeline.steps.step8_report.report_ci_result import report_ci_result
-from sloth_pipeline.steps.step8_report.send_result_to_github import result_page_url
 from sloth_pipeline.tools.archive.find_newest_build import find_newest_build
 from sloth_pipeline.tools.git.run_git import git
+from sloth_pipeline.tools.github.actions_page_url import actions_page_url
 from sloth_pipeline.tools.process.start_in_background import start_in_background
 
 
@@ -55,7 +55,7 @@ def ci_command(args):
     # One CI run at a time, and not next to a build in the workspace: two
     # builds at once need more memory than the PC has.
     wait = "sloth-pipeline: waiting for {} to finish ..."
-    locks = (allow_only_one_run(ci_dir.with_name(ci_dir.name + ".lock"),  # noqa: F841
+    locks = (allow_only_one_run(cfg.ci_lock,  # noqa: F841
                                 wait.format("another CI run")),
              allow_only_one_run(cfg.build_lock, wait.format("the build in the workspace")))
 
@@ -88,8 +88,9 @@ def _run_later(cfg, ci_dir, wanted):
     log = ci_dir.with_name(ci_dir.name + ".log")
     pid = start_in_background([sys.executable, str(PROGRAM), "ci", wanted, "--once",
                                "--log", str(log)], cfg.ws, log)
+    page = actions_page_url(git(cfg.ws, "remote", "get-url", "origin"), "ci-log")
     print(f"sloth-pipeline: CI of {wanted} runs in the background (usually 6 to 10 minutes)\n"
-          f"  result:  {result_page_url(cfg)}\n"
+          f"  result:  {page}\n"
           f"  watch:   tail -f {log}\n"
           f"  stop:    kill -INT -- -{pid}")
     return 0

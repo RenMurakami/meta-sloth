@@ -1,13 +1,10 @@
-"""The parts of a result: each one is a step of ci-log/ci-log.yml, green or red."""
+"""What a CI build passed and failed, with the logs."""
 
 from sloth_pipeline.config.image_names import IMAGES
 
-TITLES = {"build": "Build",
-          **{f"gate1-{kind}": f"Gate 1: {image}" for kind, image in IMAGES.items()}}
-
 
 def collect_results(record, directory):
-    """{part: (passed, log)} of an archived build."""
+    """{part: (passed, log)} of an archived build, for make_report()."""
     parts = {"build": (record.get("kas_exit") == 0, _read(directory / "build.log"))}
     for kind in IMAGES:
         gate1 = record.get("images", {}).get(kind, {}).get("gate1")

@@ -34,6 +34,11 @@ class Settings:
         self.sign_pubkey = self._path("SLOTH_SWUPDATE_PUBKEY", default_settings.SIGN_PUBKEY)
         self.docker_image = os.environ.get("YOCTO_IMAGE", default_settings.DOCKER_IMAGE)
         self.board = os.environ.get("SLOTH_BOARD")
+        self.hawkbit_url = os.environ.get("SLOTH_HAWKBIT_URL", default_settings.HAWKBIT_URL)
+        self.hawkbit_login = Path(os.environ.get(
+            "SLOTH_HAWKBIT_LOGIN", default_settings.HAWKBIT_LOGIN)).expanduser()
+        self.hawkbit_target = os.environ.get(
+            "SLOTH_HAWKBIT_TARGET", default_settings.HAWKBIT_TARGET)
 
     def _path(self, name, default):
         """The path setting called name."""
@@ -72,6 +77,12 @@ class Settings:
             stop_with_error(f"SLOTH_CI_DIR = {ci_dir} is inside the workspace {self.ws}")
         ci_dir.parent.mkdir(parents=True, exist_ok=True)
         return ci_dir
+
+    @property
+    def ci_lock(self):
+        """Whoever works in the directory of CI holds this file; see allow_only_one_run()."""
+        ci_dir = self.need_ci_dir()
+        return ci_dir.with_name(ci_dir.name + ".lock")
 
     @property
     def build_lock(self):

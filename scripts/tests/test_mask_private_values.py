@@ -79,8 +79,10 @@ class ValuesTest(unittest.TestCase):
             (tmp / "hash").write_text(fake_swu.PWHASH + "\n")
             (tmp / "keys").write_text(f"# note\nssh-ed25519 {KEY} ren at home\n")
             (tmp / "sign").write_text("-----BEGIN X-----\nMIIsecretline\n-----END X-----\n")
+            (tmp / "login").write_text("HAWKBIT_USER=sloth\nHAWKBIT_PASSWORD='made=up'\n")
             cfg = types.SimpleNamespace(board="root@board.example", pwhash=tmp / "hash",
-                                        keys=tmp / "keys", sign_key=tmp / "sign")
+                                        keys=tmp / "keys", sign_key=tmp / "sign",
+                                        hawkbit_login=tmp / "login")
             with mock.patch("socket.gethostname", return_value="deerpc"), \
                  mock.patch.object(Path, "home", return_value=Path("/home/deeruser")), \
                  mock.patch.dict(os.environ, {"USER": "root"}):
@@ -88,11 +90,13 @@ class ValuesTest(unittest.TestCase):
         self.assertEqual(values, {
             fake_swu.PWHASH: "<password-hash>", KEY: "<ssh-key>",
             "ren at home": "<ssh-key-comment>", "MIIsecretline": "<private-key>",
-            "board.example": "<board>", "deerpc": "<pc-name>", "deeruser": "<user>"})
+            "board.example": "<board>", "deerpc": "<pc-name>", "deeruser": "<user>",
+            "made=up": "<server-password>"})  # not the user name: "sloth" is everywhere
 
     def test_missing_files(self):
         none = Path("/nonexistent")
-        cfg = types.SimpleNamespace(board=None, pwhash=none, keys=none, sign_key=none)
+        cfg = types.SimpleNamespace(board=None, pwhash=none, keys=none, sign_key=none,
+                                    hawkbit_login=none)
         self.assertTrue(all(new in ("<user>", "<pc-name>")
                             for _, new in find_private_values(cfg)))
 
