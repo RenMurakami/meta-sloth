@@ -9,8 +9,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import support  # noqa: F401 - makes sloth_pipeline importable
-from sloth_pipeline import board, cli, gate2
+from support import run_cli  # also makes sloth_pipeline importable
+from sloth_pipeline.steps.step5_gate2.parse_check_output import find_failures, shorten_report
+from sloth_pipeline.steps.step5_gate2.run_checks_on_board import SECTIONS, join_check_files
+from sloth_pipeline.tools.board import ssh
 
 ID = "20261225-1732-5fd8ed6"
 BUILDINFO = f"SLOTH_BUILD_ID = {ID}\nIMAGE_BASENAME = sloth-image\n"
@@ -21,18 +23,29 @@ BAD = ("=== errors\nFAIL  unexpected errors: 1\nINFO    the error line\n"
 
 class DecisionTest(unittest.TestCase):
     def test_failures(self):
-        self.assertEqual(gate2.failures(GOOD), [])
-        self.assertEqual(gate2.failures(BAD), ["unexpected errors: 1"])
+        self.assertEqual(find_failures(GOOD), [])
+        self.assertEqual(find_failures(BAD), ["unexpected errors: 1"])
 
     def test_unfinished_script_fails(self):
         cut = GOOD.replace("=== summary: 0 FAIL\n", "")
-        self.assertEqual(gate2.failures(cut), ["sloth-target-check.sh did not finish"])
-        self.assertEqual(len(gate2.failures("")), 1)
+        self.assertEqual(find_failures(cut), ["sloth-target-check.sh did not finish"])
+        self.assertEqual(len(find_failures("")), 1)
 
     def test_short_report_keeps_only_the_info_of_a_fail(self):
-        text = gate2.short_report(BAD)
+        text = shorten_report(BAD)
         self.assertIn("the error line", text)
         self.assertNotIn("noise", text)
+
+
+class ScriptTest(unittest.TestCase):
+    def test_the_files_make_one_script_in_the_right_order(self):
+        script = join_check_files().decode()
+        heads = [path.read_text().splitlines()[1] for path in sorted(SECTIONS.iterdir())]
+        self.assertGreater(len(heads), 10)
+        places = [script.index(head) for head in heads]
+        self.assertEqual(places, sorted(places))
+        self.assertLess(script.index("pass() {"), places[1])
+        self.assertTrue(script.endswith("exit $fails\n"))
 
 
 class CommandTest(unittest.TestCase):
@@ -57,11 +70,8 @@ class CommandTest(unittest.TestCase):
     def gate2(self, output, *args, buildinfo=BUILDINFO):
         def fake_run(address, command, stdin=b"", timeout=60):
             return 0, buildinfo if "buildinfo" in command else output
-        with mock.patch.object(board, "try_run", fake_run), \
-                contextlib.redirect_stdout(io.StringIO()) as out:
-            out.reconfigure = lambda **kw: None
-            status = cli.main(["gate2", *args])
-        return status, out.getvalue()
+        with mock.patch.object(ssh, "try_to_run_on_board", fake_run):
+            return run_cli("gate2", *args)
 
     def test_pass_is_recorded(self):
         self.assertEqual(self.gate2(GOOD, ID)[0], 0)
@@ -92,23 +102,22 @@ class CommandTest(unittest.TestCase):
 
     def test_board_address_is_required(self):
         del os.environ["SLOTH_BOARD"]
-        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as e:
-            self.gate2(GOOD)
-        self.assertEqual(e.exception.code, 2)
-        self.assertIn("SLOTH_BOARD", err.getvalue())
+        status, out = self.gate2(GOOD)
+        self.assertEqual(status, 2)
+        self.assertIn("SLOTH_BOARD", out)
 
 
 class BoardTest(unittest.TestCase):
     def test_only_the_message_of_ssh_is_shown(self):
-        with mock.patch.object(board, "SSH", ("sh", "-c", "echo PASS a; echo lost; exit 255")), \
-                self.assertRaises(board.Unreachable) as e:
-            board.try_run("root@board", "true")
+        with mock.patch.object(ssh, "SSH", ("sh", "-c", "echo PASS a; echo lost; exit 255")), \
+                self.assertRaises(ssh.BoardUnreachable) as e:
+            ssh.try_to_run_on_board("root@board", "true")
         self.assertEqual(str(e.exception), "lost")
 
     def test_unreachable_board_stops(self):
-        with mock.patch.object(board, "SSH", ("sh", "-c", "exit 255")), \
+        with mock.patch.object(ssh, "SSH", ("sh", "-c", "exit 255")), \
                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as e:
-            board.run("root@board", "true")
+            ssh.run_on_board("root@board", "true")
         self.assertEqual(e.exception.code, 2)
 
 

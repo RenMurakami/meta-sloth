@@ -296,10 +296,10 @@ details - host names, addresses, SSIDs - that differ per developer and do not
 belong in a public tree. Share them directly, not through git.
 
 The tools are shared and live in [`scripts/`](scripts/); see
-[`scripts/README.md`](scripts/README.md). On the board:
-`sloth-target-check.sh` (PASS/FAIL health check) and `sloth-net-debug.sh`
-(network report). Their output files are gitignored: they record site
-details.
+[`scripts/README.md`](scripts/README.md). Those that run on the board are in
+[`scripts/board/`](scripts/board/): `sloth-target-check/` (PASS/FAIL health
+check, one file per check) and `sloth-net-debug.sh` (network report). Their
+output files are gitignored: they record site details.
 
 ## Status
 

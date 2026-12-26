@@ -9,8 +9,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import support  # noqa: F401 - makes sloth_pipeline importable
-from sloth_pipeline import board, cli, gate2
+from support import run_cli  # also makes sloth_pipeline importable
+from sloth_pipeline.steps.step5_gate2 import run_checks_on_board
+from sloth_pipeline.tools.board import ssh
+from sloth_pipeline.tools.board.read_board_state import STATE_COMMAND
+from sloth_pipeline.tools.board.send_swu import send_swu
+
+BOARD = "sloth_pipeline.tools.board"
+INSTALL = "sloth_pipeline.steps.step4_install.install_swu"
 
 NEW, OLD = "20261226-1000-bbbbbbb", "20261225-1732-aaaaaaa"
 GATE2_PASS = "PASS  swupdate runs: active\n=== summary: 0 FAIL\n"
@@ -33,9 +39,9 @@ class DeployTest(unittest.TestCase):
         self.write_build("checked")
         for p in (mock.patch.dict(os.environ, {"SLOTH_ARCHIVE": tmp.name,
                                                "SLOTH_BOARD": "root@board"}),
-                  mock.patch.object(board.time, "sleep"),
-                  mock.patch.object(board, "BOOT_TIMEOUT", 0.2),
-                  mock.patch.object(gate2, "RECONNECT_TIMEOUT", 0.2)):
+                  mock.patch("time.sleep"),
+                  mock.patch(f"{BOARD}.wait_for_healthy_boot.BOOT_TIMEOUT", 0.2),
+                  mock.patch.object(run_checks_on_board, "RECONNECT_TIMEOUT", 0.2)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -56,10 +62,10 @@ class DeployTest(unittest.TestCase):
         self.calls, states, checks = [], list(states), list(checks)
 
         def try_run(address, command, stdin=b"", timeout=60):
-            if command == board.STATE_COMMAND:
+            if command == STATE_COMMAND:
                 now = states.pop(0) if len(states) > 1 else states[0]
                 if now is None:
-                    raise board.Unreachable("down")
+                    raise ssh.BoardUnreachable("down")
                 return 0, now
             if "set-active-boot-slot" in command:
                 self.calls.append("switch " + command.split("set-active-boot-slot ")[1][0])
@@ -67,7 +73,7 @@ class DeployTest(unittest.TestCase):
             if "journalctl" in command:
                 self.calls.append("log")
                 if log is None:
-                    raise board.Unreachable("down")
+                    raise ssh.BoardUnreachable("down")
                 return 0, log
             if "reboot" in command:
                 self.calls.append("reboot")
@@ -75,23 +81,16 @@ class DeployTest(unittest.TestCase):
             self.calls.append("check")
             result = checks.pop(0) if len(checks) > 1 else checks[0]
             if result is None:
-                raise board.Unreachable("Timeout, server not responding.")
+                raise ssh.BoardUnreachable("Timeout, server not responding.")
             return 0, result
 
         def install(address, swu):
             self.calls.append("install")
             return installed, "SWUpdate *failed* !\n"
 
-        with mock.patch.object(board, "try_run", try_run), \
-                mock.patch.object(board, "install", install), \
-                contextlib.redirect_stderr(io.StringIO()) as err, \
-                contextlib.redirect_stdout(io.StringIO()) as out:
-            out.reconfigure = lambda **kw: None
-            try:
-                status = cli.main(argv)
-            except SystemExit as e:
-                status = e.code
-        self.text = out.getvalue() + err.getvalue()
+        with mock.patch.object(ssh, "try_to_run_on_board", try_run), \
+                mock.patch(f"{INSTALL}.send_swu", install):
+            status, self.text = run_cli(*argv)
         return status
 
     def test_good_build(self):
@@ -142,7 +141,7 @@ class DeployTest(unittest.TestCase):
 
     def test_connection_lost_again_and_again(self):
         self.assertEqual(self.pipeline(["gate2"], [state(NEW, 2)], checks=[None]), 1)
-        self.assertEqual(self.calls, ["check"] * gate2.ATTEMPTS)
+        self.assertEqual(self.calls, ["check"] * run_checks_on_board.ATTEMPTS)
 
     def test_connection_lost_for_good(self):
         # Nothing can be rolled back, but the result and the reason are kept.
@@ -220,15 +219,15 @@ class DeployTest(unittest.TestCase):
 
 
 class InstallTest(unittest.TestCase):
-    """board.install() with a local shell in place of ssh."""
+    """send_swu() with a local shell in place of ssh."""
 
     def install(self, script, size=9 << 20):
         with tempfile.NamedTemporaryFile() as f, \
-                mock.patch.object(board, "SSH", ("sh", "-c", script)), \
+                mock.patch.object(ssh, "SSH", ("sh", "-c", script)), \
                 contextlib.redirect_stdout(io.StringIO()):
             f.write(b"x" * size)
             f.flush()
-            return board.install("root@board", Path(f.name))
+            return send_swu("root@board", Path(f.name))
 
     def test_everything_is_sent(self):
         ok, out = self.install("wc -c")

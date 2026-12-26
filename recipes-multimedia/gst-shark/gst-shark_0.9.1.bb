@@ -43,7 +43,7 @@ INSANE_SKIP:${PN} += "dev-so"
 # Keep the package name "gst-shark".  The package holds one shared library
 # (libgstshark.so.0), so debian.bbclass would rename it to libgstshark0, and
 # Gate 1's "no bench tools" check looks for "gst-shark" (BENCH_PACKAGES in
-# scripts/sloth_pipeline/gate1.py).
+# scripts/sloth_pipeline/steps/step3_gate1/checks/check_no_bench_tools.py).
 DEBIAN_NOAUTONAME:${PN} = "1"
 
 # The tracers hook into GStreamer core, which oe-core builds without tracer

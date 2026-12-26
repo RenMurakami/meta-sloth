@@ -31,7 +31,7 @@ id_ed25519
 # On-device reports
 sloth-net-debug.txt
 
-# Output of scripts/sloth-target-check.sh
+# Output of scripts/board/sloth-target-check/
 sloth-target-check.txt
 
 # docs/ stays local.  This repository is public, and the bring-up notes,

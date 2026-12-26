@@ -5,32 +5,47 @@ Tools that work with Sloth builds and boards. None of them is part of an image.
 | Script | Runs on | What it does |
 |---|---|---|
 | [`sloth-pipeline`](#sloth-pipeline) | the build host (WSL or Linux) | Builds the OTA packages, checks them (Gate 1), archives every build, installs a build on the board and checks it there (Gate 2). |
-| [`sloth-target-check.sh`](#sloth-target-checksh) | the board | PASS/FAIL health check of a running board. |
-| [`sloth-net-debug.sh`](#sloth-net-debugsh) | the board | Network report from the D8 bring-up. |
+| [`board/sloth-target-check/`](#sloth-target-check) | the board | PASS/FAIL health check of a running board. |
+| [`board/sloth-net-debug.sh`](#sloth-net-debugsh) | the board | Network report from the D8 bring-up. |
 
 ```
 scripts/
 ├── README.md               this file
 ├── sloth-pipeline          the command (a launcher for sloth_pipeline/)
-├── sloth_pipeline/         the pipeline's code
-│   ├── cli.py              command line, dispatch to commands/
-│   ├── config.py           settings from the environment
-│   ├── common.py           small helpers
-│   ├── repos.py            git state of the workspace repositories
-│   ├── kas.py              kas in the build container, build outputs
-│   ├── swu.py              reading a .swu and the rootfs inside it
-│   ├── gate1.py            Gate 1 checks
-│   ├── board.py            the board over SSH: commands, install, slots, reboot
-│   ├── gate2.py            Gate 2: runs sloth-target-check.sh on the board
-│   ├── github.py           sends a result to GitHub Actions
-│   ├── ci-log/             the workflow that shows it there
-│   ├── redact.py           hides private values in logs that leave this PC
-│   ├── archive.py          the build archive
-│   └── commands/           one file per command
-├── tests/                  unit tests for sloth_pipeline
-├── sloth-target-check.sh   on the board
-└── sloth-net-debug.sh      on the board
+├── sloth_pipeline/         its code, for the build host
+│   ├── cli.py              command line
+│   ├── commands/           what can be typed: one file per command
+│   ├── steps/              the way of a build, in order:
+│   │   ├── step1_checkout/     get the commit from GitHub, with the secrets
+│   │   ├── step2_build/        build it and keep the outputs
+│   │   ├── step3_gate1/        check the .swu on the PC
+│   │   │   └── checks/         one file per check
+│   │   ├── step4_install/      put it on the board and start it
+│   │   ├── step5_gate2/        check the running board
+│   │   ├── step6_gate4/        reboot, and check the board again
+│   │   ├── step7_rollback/     go back; only if a gate on the board failed
+│   │   └── step8_report/       show the result on GitHub
+│   ├── tools/              one folder per thing outside: archive, board, Git, ...
+│   ├── config/             settings from the environment
+│   └── common/             small helpers
+├── board/                  scripts that run on the board
+│   ├── sloth-target-check/     one file per check, run in the order of their numbers
+│   └── sloth-net-debug.sh
+└── tests/                  unit tests for sloth_pipeline
 ```
+
+Which steps a command runs:
+
+| Command | 1 checkout | 2 build | 3 Gate 1 | 4 install | 5 Gate 2 | 6 Gate 4 | 7 rollback | 8 report |
+|---|---|---|---|---|---|---|---|---|
+| `ci` | ✔ | ✔ | ✔ | | | | | ✔ |
+| `build` | | ✔ | ✔ | | | | | |
+| `deploy` | | | | ✔ | ✔ | ✔ | on a failure | |
+
+`check`, `gate2`, `gate4`, `rollback` and `report` run one step again: 3, 5, 6,
+7 and 8.
+
+To change something, see [Changing the code](#changing-the-code).
 
 ## sloth-pipeline
 
@@ -267,9 +282,10 @@ each one.
 | no bench tools | `gdb`, `strace`, `gst-perf` or `gst-shark` is in `sloth-image` |
 | `.swu` size | never fails; a warning when it changed by more than 15% since the last build |
 
-To add a check, add it to the matching `_check_*` function in
-[`sloth_pipeline/gate1.py`](sloth_pipeline/gate1.py). Then add a row here and
-a test in [`tests/test_gate1.py`](tests/test_gate1.py).
+To add a check, write a new file in
+[`steps/step3_gate1/checks/`](sloth_pipeline/steps/step3_gate1/checks/) and add
+its function to the list `CHECKS` in the `__init__.py` there. Then add a row here
+and a test in [`tests/test_gate1.py`](tests/test_gate1.py).
 
 ### Deploy
 
@@ -297,9 +313,9 @@ The board reboots without asking, so do not deploy while somebody uses it.
 
 ### Gate 2
 
-Gate 2 checks a running board. It sends
-[`sloth-target-check.sh`](#sloth-target-checksh) to the board's `/tmp`, runs it
-and fails on any FAIL line, or if the script does not reach its end. Run it
+Gate 2 checks a running board. It joins the files of
+[`sloth-target-check/`](#sloth-target-check) into one script, sends it to the
+board's `/tmp`, runs it and fails on any FAIL line, or if the script does not reach its end. Run it
 after the boot has finished.
 
 If the connection is lost during the checks, Gate 2 waits up to 5 minutes for it
@@ -317,7 +333,9 @@ that build's archive folder. `list` then shows the image as:
 | `rejected` | the last gate on the board failed, or the board did not start the build |
 | `failed` | the build or Gate 1 failed |
 
-To add a check, add it to `sloth-target-check.sh`.
+To add a check, write a new file in
+[`board/sloth-target-check/`](board/sloth-target-check/). Its number is its place
+in the order.
 
 ### Gate 4
 
@@ -325,17 +343,53 @@ Gate 4 reboots the board and runs the checks of Gate 2 again. The first boot
 after an update is special: UEFI installs the firmware capsule and the rootfs is
 new. Some errors only show up in the ordinary boots after it.
 
+### Changing the code
+
+The code is made of functions, not of classes. These principles shape it:
+
+| Principle | Here |
+|---|---|
+| **Do one thing.** "Make each program do one thing well" ([McIlroy, Pinson and Tague, 1978](https://danluu.com/mcilroy-unix/)) | One file does one job, and its first line says which. |
+| **Names that say it, and only once.** "Use Intention-Revealing Names", "Use Searchable Names" (Robert C. Martin, *Clean Code*, chapter 2) | A name says what is done to what: `copy_secrets`, `check_root_has_password`. The file has the same name. No two functions share a name, so a search or an error leads to one place. |
+| **Functional core, imperative shell.** Decide in functions that only compute; read, write and start programs in a thin layer around them ([Gary Bernhardt](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell)) | `load_image_data.py` reads the `.swu`; the files in `checks/` only judge what it read. `make_kas_command.py` makes the command; `run_kas_in_container.py` runs it. |
+| **Hide one decision per module.** A decision that may change is known in one place only ([Parnas, 1972](https://cse.sc.edu/~mgv/csce330f24/ParnasCriteria.pdf)) | Only `tools/archive/` knows `build.json`. Only `tools/board/` knows SSH and `nvbootctrl`. |
+| **High cohesion, low coupling.** What belongs together lies together, and the parts know little of each other ([Stevens, Myers and Constantine, 1974](https://dblp.uni-trier.de/rec/journals/ibmsj/StevensMC74.html)) | One folder per step. Values are passed as arguments; there is no global state. |
+| **Not smaller than one job.** Small parts "taken to the extreme" are hard to follow too ([Ousterhout, lecture notes](https://web.stanford.edu/~ouster/cgi-bin/cs190-winter18/lecture.php?topic=modularDesign)) | Two functions that only make sense together stay in one file. |
+
+There are three layers. Each one uses only the layers below it.
+
+| Layer | Holds | Example |
+|---|---|---|
+| `commands/` | the arguments of a command, and which steps it runs | `deploy`: steps 4 to 7 |
+| `steps/` | the work, in the order of the numbers. The `__init__.py` of each folder names the order of its files. | the checks of Gate 1; going back to the other slot |
+| `tools/` | how to use one thing outside the program | the board over SSH; reading a `.swu`; the archive |
+
+`config/` and `common/` are below all of them.
+
+| To add | Do this |
+|---|---|
+| a command | a file in `commands/` with a function under `@define_command(...)`, and the function in `commands/__init__.py` |
+| a Gate 1 check | a file in `steps/step3_gate1/checks/` with a function under `@define_check(...)`, the function in the `__init__.py` there, and a row under [Gate 1](#gate-1) |
+| a check on the board | a file in `board/sloth-target-check/` |
+| a setting | `config/settings.py`, its default in `config/default_settings.py`, and the table under [Settings](#settings) |
+
+[`tests/test_structure.py`](tests/test_structure.py) checks the rules: the
+layers, no step uses a later one, a check of Gate 1 reads nothing by itself, a file
+with one function has its name, no two functions have the same name, no file has
+more than 120 lines.
+
 ### Tests
 
-The tests run Gate 1 on small fake `.swu` files, and the commands for the
-board on a fake board. They need no build, board or container, only Python and the
+The tests run Gate 1 on small fake `.swu` files, `build` with a fake container,
+CI with a local directory in place of GitHub, and the commands for the board on
+a fake board. They need no build, board or container, only Python, Git and the
 `openssl` command.
 
 ```bash
 python3 -m unittest discover -s ~/yocto/meta-sloth/scripts/tests
 ```
 
-## sloth-target-check.sh
+## sloth-target-check
 
 A PASS/FAIL check of a running board. It covers the boot disk and slot, the
 grown rootfs, `/data` and `/rec`, panic and watchdog reboot, the UEFI boot
@@ -344,16 +398,20 @@ update public key), errors in this boot's log, the network, the SSH policy,
 CUDA, TensorRT and the camera path. The exit status is the number of FAILs. It
 is written for busybox `sh`.
 
-The log check fails on every line at priority `err` or worse, except the known
-harmless ones listed in the script. Add a line there only after finding out why
-it is harmless.
+[`board/sloth-target-check/`](board/sloth-target-check/) has one file per check.
+They only work together, as one script in the order of their numbers:
+`00-helpers.sh` first, `99-summary.sh` last.
 
-Copy it to the board first, then run it. Piping it into `sh -s` lets commands
-that read stdin eat the rest of the script. `scp` needs an sftp-server, which
-`sloth-image` does not carry.
+The log check fails on every line at priority `err` or worse, except the known
+harmless ones listed in `81-log-errors.sh`. Add a line there only after finding
+out why it is harmless.
+
+`sloth-pipeline gate2` runs the script. To run it by hand, copy it to the board
+first. Piping it into `sh -s` lets commands that read stdin eat the rest of the
+script. `scp` needs an sftp-server, which `sloth-image` does not carry.
 
 ```bash
-ssh root@<board-ip> 'cat > /tmp/sloth-target-check.sh' < ~/yocto/meta-sloth/scripts/sloth-target-check.sh
+cat ~/yocto/meta-sloth/scripts/board/sloth-target-check/*.sh | ssh root@<board-ip> 'cat > /tmp/sloth-target-check.sh'
 ssh root@<board-ip> sh /tmp/sloth-target-check.sh | tee sloth-target-check.txt
 ```
 
