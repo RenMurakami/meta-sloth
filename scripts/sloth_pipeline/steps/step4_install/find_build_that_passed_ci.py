@@ -23,6 +23,7 @@ def find_build_that_passed_ci(archive, ci_dir, commit):
         stop_with_error(f"{build['id']} did not pass CI, so it is not delivered")
     if build["images"].get("prod", {}).get("status") == REJECTED:
         stop_with_error(f"{build['id']} failed on the board before, so it is not delivered again")
+    print(f"Build: {build['id']} passed CI")
     return build
 
 

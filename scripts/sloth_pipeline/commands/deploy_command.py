@@ -12,10 +12,8 @@ from sloth_pipeline.steps.step4_install.check_board_is_ready import check_board_
 from sloth_pipeline.steps.step4_install.find_swu import find_swu
 from sloth_pipeline.steps.step4_install.install_swu import install_swu
 from sloth_pipeline.steps.step4_install.reboot_into_new_build import reboot_into_new_build
-from sloth_pipeline.steps.step5_gate2.run_gate2 import run_gate2
-from sloth_pipeline.steps.step5_gate2.save_gate_result import save_gate_result
-from sloth_pipeline.steps.step6_gate4.run_gate4 import run_gate4
-from sloth_pipeline.steps.step7_rollback.go_back_to_other_slot import go_back_to_other_slot
+from sloth_pipeline.steps.step7_rollback.run_gates_or_go_back import run_gates_or_go_back
+from sloth_pipeline.tools.archive.save_gate_result import save_gate_result
 from sloth_pipeline.tools.board.read_board_state import read_board_state
 
 
@@ -49,16 +47,9 @@ def deploy_command(args):
         save_gate_result(cfg.archive, args.id, image, problem + "\n", [problem], gate=2)
         print(f"\nsloth-pipeline: {args.id}: deploy FAIL: {problem}")
         return 1
-    print(f"  slot {after['SLOT']} runs it and passed the health gate\n")
-    new_slot = after["SLOT"]
-    passed = run_gate2(address, cfg.archive, after)
-    print()
-    if passed:
-        passed, after = run_gate4(address, cfg.archive, after)
-    if passed:
+    print(f"  slot {after['SLOT']} runs it and passed the health gate")
+    parts = run_gates_or_go_back(address, cfg.archive, after)
+    if all(passed for passed, _ in parts.values()):
         print(f"\nsloth-pipeline: {args.id}: deploy PASS")
         return 0
-    if after and after.get("SLOT") == new_slot:
-        print()
-        go_back_to_other_slot(address, cfg.archive, after)
     return 1

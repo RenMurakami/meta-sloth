@@ -39,7 +39,7 @@ Which steps a command runs:
 | Command | 1 checkout | 2 build | 3 Gate 1 | 4 install | 5 Gate 2 | 6 Gate 4 | 7 rollback | 8 report |
 |---|---|---|---|---|---|---|---|---|
 | `ci` | ✔ | ✔ | ✔ | | | | | ✔ |
-| `cd` | ✔ | | | ✔ | | | | ✔ |
+| `cd` | ✔ | | | ✔ | ✔ | ✔ | on a failure | ✔ |
 | `build` | | ✔ | ✔ | | | | | |
 | `deploy` | | | | ✔ | ✔ | ✔ | on a failure | |
 
@@ -116,7 +116,7 @@ $S rollback                         # go back to the build in the other slot
 |---|---|
 | `build [--image both\|prod\|dev] [--tegraflash]` | Build, Gate 1, archive. `--image` defaults to `both`. `--tegraflash` also archives the tegraflash bundle (about 2.5 GB per image). |
 | `ci [commit] [--once] [--background]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there, then show the result on GitHub Actions. Default: the current branch, which must be pushed. `--once` skips a commit that CI has built already. `--background` returns at once and implies `--once`. See [CI](#ci). |
-| `cd [commit]` | Put the build that passed `ci` into hawkBit and assign it to the board. It builds nothing. Default: the current branch, which must be pushed. See [CD](#cd). |
+| `cd [commit]` | Give the build that passed `ci` to the board through hawkBit, wait until the board has started it, and run Gates 2 and 4. It builds nothing. Default: the current branch, which must be pushed. See [CD](#cd). |
 | `hook [branch ...] [--remove]` | Start `ci` by itself after a push of these workspace branches. Without a branch it shows the present setting. See [CI after a push](#ci-after-a-push). |
 | `report <ID> [--preview DIR]` | Send the result of an archived build to GitHub Actions again. With `--preview` it sends nothing and writes the files into `DIR`. |
 | `check <ID>` | Run Gate 1 again on an archived build, after Gate 1 itself changed. It rewrites `gate1-*.txt` and the Gate 1 results in `build.json`. |
@@ -138,7 +138,7 @@ All settings are environment variables. Only `SLOTH_ARCHIVE` is required, and
 | Variable | Default | Meaning |
 |---|---|---|
 | `SLOTH_ARCHIVE` | none (required) | The archive directory. |
-| `SLOTH_BOARD` | none (required by `deploy`, `gate2`, `gate4` and `rollback`) | The board's SSH address, `root@<board-ip>`. The SSH key must work without a password prompt. |
+| `SLOTH_BOARD` | none (required by `cd`, `deploy`, `gate2`, `gate4` and `rollback`) | The board's SSH address, `root@<board-ip>`. The SSH key must work without a password prompt. |
 | `SLOTH_WORKSPACE` | the directory above `meta-sloth` | The directory holding `meta-sloth`, `docker/` and the build directory. The container sees it as `/work`. |
 | `SLOTH_KAS_CONFIG` | `meta-sloth/kas/sloth-orin-nano.yml:meta-sloth/kas/machine-nvme.yml` | The kas configuration, relative to the workspace. |
 | `SLOTH_MACHINE` | `sloth-orin-nano-nvme` | The machine of `SLOTH_KAS_CONFIG`. It is where the pipeline looks for the build outputs. |
@@ -214,25 +214,36 @@ GitHub, so every clone needs its own. `hook --remove` deletes it.
 ### CD
 
 `sloth-pipeline cd` gives the board the build that passed CI, the way an update
-reaches it in the field. `deploy` is the quick way on the bench, over SSH.
+reaches it in the field, and checks it there. `deploy` is the quick way on the
+bench, over SSH.
 
-1. It waits for a CI run to finish, then looks for the build of the commit in the
-   archive. It never builds. A merge commit gets the build of the commit with
-   the same files. It stops if there is no such build, if CI failed, or if the
-   build failed on the board before.
-2. It puts `sloth-image` into hawkBit: a software module with the `.swu`, and a
-   distribution set, both with the build ID as version.
-3. It assigns the distribution set to the board.
-4. It sends the result to GitHub, like `ci`. The run of the workflow `cd` is on
-   the **Actions** page, and the commit gets a yellow dot: delivered, but the
-   board has not started the build yet.
+1. **Delivery.** It waits for a CI run to finish, then looks for the build of the
+   commit in the archive. It never builds. A merge commit gets the build of the
+   commit with the same files. It stops if there is no such build, if CI failed,
+   or if the build failed on the board before. Then it puts `sloth-image` into
+   hawkBit (a software module with the `.swu` and a distribution set, both with
+   the build ID as version) and assigns it to the board. The commit on GitHub
+   gets a yellow dot: delivered, but not started yet.
+2. **Start.** The board fetches the build by itself, writes it into the other slot
+   and starts it at the next power-on. `cd` waits up to one hour until the board
+   tells hawkBit how that went. If the board could not start the build, it is back
+   on the old one already.
+3. **Gate 2 and Gate 4,** over SSH, as in [Deploy](#deploy). Gate 4 reboots the
+   board. If one fails, `cd` saves the board's log and goes back to the old build.
+4. **Report.** The run of the workflow `cd` is on the **Actions** page, one step per
+   part, and the yellow dot becomes a check mark or a cross. The board's log stays
+   in the archive on this PC.
 
-The board fetches the build by itself, writes it into the other slot and starts
-it at the next power-on. If it does not start, the board goes back.
+If the board is not switched on within the hour, the yellow dot stays. Run `cd`
+again later: what is done already is left out, but the gates always run. Ctrl-C
+during the wait does the same as the end of the hour.
 
-If hawkBit does not answer, `cd` tries again after 30 seconds. After three tries
-it stops, and the commit gets a cross. You can run `cd` again at any time: what
-is done already is left out.
+If hawkBit or the board does not answer, `cd` tries again after 30 seconds. After
+three tries it stops, and the commit gets a cross. That says nothing about the
+build, so `cd` can run again.
+
+While one `cd` waits for the board, another one can assign a newer build. The
+first one then ends with a cross.
 
 Each delivery adds about 1 GB to the disk of hawkBit, and hawkBit takes 20 GB in
 all (its setting `maxArtifactStorage`). Delete old distribution sets and software

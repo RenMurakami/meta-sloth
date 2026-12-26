@@ -56,6 +56,8 @@ class MaskTest(unittest.TestCase):
     def test_other_secrets(self):
         self.check("mail a.b@example.org now", "mail <e-mail> now")
         self.check("SSID='My Home' psk=\"abc def\"", "SSID=<wifi-name> psk=<hidden>")
+        self.check("wlan0: Trying to associate with SSID 'My Home'",
+                   "wlan0: Trying to associate with SSID <wifi-name>")
         self.check("token ghp_" + "a1" * 18, "token <token>")
         self.check("sloth-01.tail1234.ts.net", "<tailnet-name>")
         self.check("/mnt/c/Users/Someone/x", "/mnt/c/Users/<user>/x")

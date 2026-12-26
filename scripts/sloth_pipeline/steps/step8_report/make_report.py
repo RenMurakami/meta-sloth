@@ -7,7 +7,9 @@ from sloth_pipeline.config.image_names import IMAGES
 # The parts a report can have.  Each one is a step of workflows/<kind>-log.yml.
 TITLES = {"build": "Build",
           **{f"gate1-{kind}": f"Gate 1: {image}" for kind, image in IMAGES.items()},
-          "delivery": "Delivery to hawkBit"}
+          "delivery": "Delivery to hawkBit", "start": "Start on the board",
+          "gate2": "Gate 2: the running board", "gate4": "Gate 4: after one more reboot",
+          "rollback": "Rollback to the old build"}
 # The states of a commit on GitHub, in the words of the title.
 STATES = {"success": "PASS", "failure": "FAIL", "pending": "delivered, waiting for the board"}
 

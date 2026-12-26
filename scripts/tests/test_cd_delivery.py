@@ -1,4 +1,4 @@
-"""cd: the build that passed CI goes to hawkBit, and each way it can go wrong."""
+"""cd, first half: the build that passed CI goes to hawkBit, and each way it can go wrong."""
 
 import json
 import os
@@ -6,67 +6,41 @@ import threading
 import unittest
 from unittest import mock
 
-from fake_github import GithubTestCase, git
-from fake_hawkbit import LOGIN, FakeHawkbit
-from support import run_cli
+from fake_cd import CdTestCase
+from fake_github import git
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
 
 
-class CdTest(GithubTestCase):
-    def setUp(self):
-        super().setUp()
-        self.hawkbit = FakeHawkbit()
-        self.addCleanup(self.hawkbit.stop)
-        self.login = self.tmp / "login"
-        self.login.write_text("HAWKBIT_USER={}\nHAWKBIT_PASSWORD={}\n".format(*LOGIN))
-        env = mock.patch.dict(os.environ, {"SLOTH_HAWKBIT_URL": self.hawkbit.url,
-                                           "SLOTH_HAWKBIT_LOGIN": str(self.login)})
-        env.start()
-        self.addCleanup(env.stop)
-        sleep = mock.patch("time.sleep")
-        self.sleep = sleep.start()
-        self.addCleanup(sleep.stop)
-        run_cli("ci")
-
+class DeliveryTest(CdTestCase):
     def change_build(self, **changes):
         path = self.tmp / "archive/build-1/build.json"
         path.write_text(json.dumps({**json.loads(path.read_text()), **changes}))
 
     def assert_fails(self, message, *args):
         """cd fails, says why here and on GitHub, and the board gets nothing."""
-        status, out = run_cli("cd", *args)
-        self.assertEqual(status, 1, out)
-        self.assertIn(message, out)
+        self.assertEqual(self.cd(*args), 1, self.text)
+        reasons = [line for line in self.text.splitlines()
+                   if line.startswith("sloth-pipeline: ") and message in line]
+        self.assertEqual(len(reasons), 1, self.text)
         self.assertEqual(self.sent("state", "cd-log"), "failure\n")
         self.assertIn(message, self.sent("delivery.txt", "cd-log"))
-        self.assertEqual(self.hawkbit.assigned, [])
-        return out
+        self.assertEqual((self.hawkbit.assigned, self.calls), ([], []))
+        return self.text
 
     def test_delivers_the_build_of_ci(self):
-        status, out = run_cli("cd")
-        self.assertEqual(status, 0, out)
+        self.assertEqual(self.cd(), 0, self.text)
         self.assertEqual([(m["name"], m["version"], m["type"]) for m in self.hawkbit.modules],
                          [("sloth-image", "build-1", "os")])
         self.assertEqual(self.hawkbit.sets[0]["modules"], [{"id": 1}])
         self.assertEqual(self.hawkbit.files[1][0]["providedFilename"], "prod.swu")
         self.assertEqual(self.hawkbit.assigned, [[1, [{"id": "sloth-01", "type": "forced"}]]])
-        self.sleep.assert_not_called()
-
-    def test_result_waits_for_the_board(self):
-        run_cli("cd")
-        self.assertEqual(self.sent("state", "cd-log"), "pending\n")
-        self.assertEqual(self.sent("title", "cd-log"),
-                         "build-1: delivered, waiting for the board\n")
-        self.assertEqual(self.sent("commit", "cd-log").strip(), self.head(self.ws))
-        self.assertIn("branches: [cd-log]", self.sent(".github/workflows/cd-log.yml", "cd-log"))
-        self.assertEqual(self.sent("state"), "success\n")  # that of CI stays
+        self.assertNotIn(mock.call(30), self.sleep.call_args_list)  # it worked at once
 
     def test_again_does_nothing_twice(self):
-        run_cli("cd")
-        status, out = run_cli("cd")
-        self.assertEqual(status, 0, out)
-        self.assertIn("assigned to the board before", out)
+        self.cd()
+        self.assertEqual(self.cd(), 0, self.text)
+        self.assertIn("assigned to the board before", self.text)
         self.assertEqual((self.hawkbit.uploads, len(self.hawkbit.modules),
                           len(self.hawkbit.sets), len(self.hawkbit.assigned)), (1, 1, 1, 1))
 
@@ -74,17 +48,16 @@ class CdTest(GithubTestCase):
         ci_run = allow_only_one_run(Settings().ci_lock)
         end = threading.Timer(0.5, ci_run.close)
         end.start()
-        status, out = run_cli("cd")
-        self.assertEqual(status, 0, out)
-        self.assertIn("waiting for the CI run to finish", out)
+        self.assertEqual(self.cd(), 0, self.text)
+        self.assertIn("waiting for the CI run to finish", self.text)
         self.assertTrue(end.finished.is_set())
 
     def test_lost_connection(self):
         self.hawkbit.problems = [0, 503]
-        status, out = run_cli("cd")
-        self.assertEqual(status, 0, out)
-        self.assertIn("try 2 of 3: hawkBit has a problem: HTTP 503; again in 30 seconds", out)
-        self.assertEqual(self.sleep.call_args_list, [mock.call(30)] * 2)
+        self.assertEqual(self.cd(), 0, self.text)
+        self.assertIn("try 2 of 3: hawkBit has a problem: HTTP 503; again in 30 seconds",
+                      self.text)
+        self.assertEqual(self.sleep.call_args_list.count(mock.call(30)), 2)
         self.assertEqual(len(self.hawkbit.assigned), 1)
 
     def test_no_connection(self):
@@ -124,8 +97,7 @@ class CdTest(GithubTestCase):
         git(self.ws, "checkout", "-q", "--orphan", "main")
         git(self.ws, "commit", "-q", "-m", "merge")
         git(self.ws, "push", "-q", "-u", "origin", "main")
-        status, out = run_cli("cd", "main")
-        self.assertEqual(status, 0, out)
+        self.assertEqual(self.cd("main"), 0, self.text)
         self.assertEqual(self.sent("commit", "cd-log").strip(), self.head(self.ws))
         (self.ws / "new").write_text("new")
         git(self.ws, "add", "new")

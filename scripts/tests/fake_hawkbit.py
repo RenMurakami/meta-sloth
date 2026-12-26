@@ -12,15 +12,32 @@ LOGIN = "sloth", "made-up"
 
 
 class FakeHawkbit(ThreadingHTTPServer):
-    """Knows one target, sloth-01.  problems: what the next requests get instead of an answer
-    (an HTTP status, or 0 for a connection that breaks)."""
+    """Knows one target, sloth-01.
+
+    problems: what the next requests get instead of an answer (an HTTP status, or
+    0 for a connection that breaks).  board: what the board reports, one
+    (status, message) each time somebody asks for the state of its update.
+    """
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), _Handler)
         self.url = f"http://127.0.0.1:{self.server_port}"
         self.modules, self.sets, self.files = [], [], {}
-        self.assigned, self.problems, self.uploads = [], [], 0
+        self.assigned, self.actions, self.board = [], [], []
+        self.problems, self.uploads = [], 0
         threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    def assign(self, distribution_set, targets):
+        """As hawkBit does it: a new action, which cancels the one before if that is open."""
+        last = self.actions[-1] if self.actions else {"set": None, "status": None}
+        if last["set"] == distribution_set and last["status"] != "error":
+            return False
+        if last["status"] in ("running", "retrieved"):
+            last.update(type="cancel", status="canceling")
+        self.assigned.append([distribution_set, targets])
+        self.actions.append({"id": len(self.actions) + 1, "set": distribution_set,
+                             "type": "update", "status": "running"})
+        return True
 
     def stop(self):
         self.shutdown()
@@ -81,9 +98,15 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "targets/sloth-01":
             return 200, {"controllerId": "sloth-01", "securityToken": "a secret"}
         if match := re.fullmatch(r"distributionsets/(\d+)/assignedTargets", path):
-            new = [int(match[1]), json.loads(body)]
-            is_new = new not in hawkbit.assigned[-1:]
-            if is_new:
-                hawkbit.assigned.append(new)
+            is_new = hawkbit.assign(int(match[1]), json.loads(body))
             return 200, {"assigned": int(is_new), "alreadyAssigned": int(not is_new)}
+        if match := re.fullmatch(r"targets/sloth-01/actions\?sort=id:DESC&limit=1"
+                                 r"(&q=distributionset.id==(\d+))?", path):
+            if match[1] and hawkbit.board:
+                hawkbit.actions[-1].update(zip(("status", "message"), hawkbit.board.pop(0)))
+            found = [a for a in hawkbit.actions if match[2] in (None, str(a["set"]))]
+            return 200, {"content": found[-1:]}
+        if match := re.fullmatch(r"targets/sloth-01/actions/(\d+)/status\?.*", path):
+            message = hawkbit.actions[int(match[1]) - 1]["message"]
+            return 200, {"content": [{"type": "error", "messages": [message]}]}
         return 404, {"message": "not found", "securityToken": "a secret"}

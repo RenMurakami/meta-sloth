@@ -1,0 +1,59 @@
+"""A board that answers from a script, in place of SSH."""
+
+import contextlib
+from unittest import mock
+
+import support  # noqa: F401 - makes sloth_pipeline importable
+from sloth_pipeline.tools.board import ssh
+from sloth_pipeline.tools.board.read_board_state import STATE_COMMAND
+
+GATE2_PASS = "PASS  swupdate runs: active\n=== summary: 0 FAIL\n"
+GATE2_FAIL = "FAIL  no failed units\n=== summary: 1 FAIL\n"
+LOG = "the log of the bad build\n"
+
+
+def state(build, boot, health="ok", image="sloth-image", machine="m"):
+    """What the board says about itself.  An even boot is in slot 0, an odd one in slot 1."""
+    return (f"BOOT_ID = {boot}\nSLOT = {boot % 2}\nHEALTH = {health}\n"
+            f"SLOTH_BUILD_ID = {build}\nIMAGE_BASENAME = {image}\nMACHINE = {machine}\n")
+
+
+@contextlib.contextmanager
+def fake_board(states, checks=(GATE2_PASS,), installed=True, can_switch=True, log=LOG):
+    """with fake_board(...) as calls: calls lists what the board was told to do.
+
+    states and checks are its answers, in order; the last one repeats, and None
+    stands for no connection.
+    """
+    calls, states, checks = [], list(states), list(checks)
+
+    def try_run(address, command, stdin=b"", timeout=60):
+        if command == STATE_COMMAND:
+            now = states.pop(0) if len(states) > 1 else states[0]
+            if now is None:
+                raise ssh.BoardUnreachable("down")
+            return 0, now
+        if "set-active-boot-slot" in command:
+            calls.append("switch " + command.split("set-active-boot-slot ")[1][0])
+            return (0 if can_switch else 1), ""
+        if "journalctl" in command:
+            calls.append("log")
+            if log is None:
+                raise ssh.BoardUnreachable("down")
+            return 0, log
+        if "reboot" in command:
+            calls.append("reboot")
+            return 0, ""
+        calls.append("check")
+        result = checks.pop(0) if len(checks) > 1 else checks[0]
+        if result is None:
+            raise ssh.BoardUnreachable("Timeout, server not responding.")
+        return 0, result
+
+    def install(address, swu):
+        calls.append("install")
+        return installed, "SWUpdate *failed* !\n"
+
+    with mock.patch.object(ssh, "try_to_run_on_board", try_run), \
+            mock.patch("sloth_pipeline.steps.step4_install.install_swu.send_swu", install):
+        yield calls

@@ -85,6 +85,12 @@ class Settings:
         return ci_dir.with_name(ci_dir.name + ".lock")
 
     @property
+    def cd_lock(self):
+        """The `cd` that works with the board holds this file; see allow_only_one_run()."""
+        ci_dir = self.need_ci_dir()
+        return ci_dir.with_name(ci_dir.name + "-cd.lock")
+
+    @property
     def build_lock(self):
         """Whoever builds in the build directory holds this file; see allow_only_one_run()."""
         self.build_dir.mkdir(parents=True, exist_ok=True)

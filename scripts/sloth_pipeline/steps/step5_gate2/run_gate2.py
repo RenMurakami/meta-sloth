@@ -2,7 +2,7 @@
 
 from sloth_pipeline.steps.step5_gate2.parse_check_output import find_failures, shorten_report
 from sloth_pipeline.steps.step5_gate2.run_checks_on_board import run_checks_on_board
-from sloth_pipeline.steps.step5_gate2.save_gate_result import save_gate_result
+from sloth_pipeline.tools.archive.save_gate_result import save_gate_result
 
 
 def run_gate2(address, archive_dir, now, gate=2):

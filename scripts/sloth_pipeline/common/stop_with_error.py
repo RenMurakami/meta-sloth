@@ -10,6 +10,9 @@ class StopWithError(SystemExit):
         super().__init__(2)
         self.msg = msg
 
+    def __str__(self):
+        return self.msg
+
 
 def stop_with_error(msg):
     """Stop with a configuration or usage error (exit status 2)."""

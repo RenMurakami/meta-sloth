@@ -11,6 +11,10 @@ permissions:
   contents: read
   statuses: write
 
+# One at a time and in order: the last result is the mark that stays.
+concurrency:
+  group: cd-log
+
 jobs:
   result:
     runs-on: ubuntu-24.04
@@ -22,6 +26,22 @@ jobs:
 
       - name: Delivery to hawkBit
         run: bash show.sh delivery
+
+      - name: "Start on the board"
+        if: ${{ !cancelled() && hashFiles('start.txt') != '' }}
+        run: bash show.sh start
+
+      - name: "Gate 2: the running board"
+        if: ${{ !cancelled() && hashFiles('gate2.txt') != '' }}
+        run: bash show.sh gate2
+
+      - name: "Gate 4: after one more reboot"
+        if: ${{ !cancelled() && hashFiles('gate4.txt') != '' }}
+        run: bash show.sh gate4
+
+      - name: "Rollback to the old build"
+        if: ${{ !cancelled() && hashFiles('rollback.txt') != '' }}
+        run: bash show.sh rollback
 
       # The commit that was delivered gets a check mark, a cross, or a yellow dot
       # while the board has not started it yet.

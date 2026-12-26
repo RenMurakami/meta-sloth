@@ -8,15 +8,21 @@ import sys
 @contextlib.contextmanager
 def keep_output():
     """with keep_output() as log: what is printed is shown, and log.getvalue() has it too."""
-    log, screen = io.StringIO(), sys.stdout
-
-    class _Both(io.TextIOBase):
-        def write(self, text):
-            log.write(text)
-            return screen.write(text)
-
-        def flush(self):
-            screen.flush()
-
-    with contextlib.redirect_stdout(_Both()):
+    log = io.StringIO()
+    with contextlib.redirect_stdout(_Both(sys.stdout, log)), \
+            contextlib.redirect_stderr(_Both(sys.stderr, log)):
         yield log
+
+
+class _Both(io.TextIOBase):
+    """Writes to the screen and to the log."""
+
+    def __init__(self, screen, log):
+        self.screen, self.log = screen, log
+
+    def write(self, text):
+        self.log.write(text)
+        return self.screen.write(text)
+
+    def flush(self):
+        self.screen.flush()

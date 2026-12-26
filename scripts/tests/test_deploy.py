@@ -9,24 +9,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from fake_board import GATE2_FAIL, GATE2_PASS, LOG, fake_board, state
 from support import run_cli  # also makes sloth_pipeline importable
 from sloth_pipeline.steps.step5_gate2 import run_checks_on_board
 from sloth_pipeline.tools.board import ssh
-from sloth_pipeline.tools.board.read_board_state import STATE_COMMAND
 from sloth_pipeline.tools.board.send_swu import send_swu
 
 BOARD = "sloth_pipeline.tools.board"
-INSTALL = "sloth_pipeline.steps.step4_install.install_swu"
 
 NEW, OLD = "20261226-1000-bbbbbbb", "20261225-1732-aaaaaaa"
-GATE2_PASS = "PASS  swupdate runs: active\n=== summary: 0 FAIL\n"
-GATE2_FAIL = "FAIL  no failed units\n=== summary: 1 FAIL\n"
-LOG = "the log of the bad build\n"
-
-
-def state(build, boot, health="ok", image="sloth-image", machine="m"):
-    return (f"BOOT_ID = {boot}\nSLOT = {boot % 2}\nHEALTH = {health}\n"
-            f"SLOTH_BUILD_ID = {build}\nIMAGE_BASENAME = {image}\nMACHINE = {machine}\n")
 
 
 class DeployTest(unittest.TestCase):
@@ -56,40 +47,9 @@ class DeployTest(unittest.TestCase):
     def deploy(self, states, build=NEW, **kw):
         return self.pipeline(["deploy", build], states, **kw)
 
-    def pipeline(self, argv, states, checks=(GATE2_PASS,), installed=True, can_switch=True,
-                 log=LOG):
-        """Run a command; states are what the board answers, in order (the last repeats)."""
-        self.calls, states, checks = [], list(states), list(checks)
-
-        def try_run(address, command, stdin=b"", timeout=60):
-            if command == STATE_COMMAND:
-                now = states.pop(0) if len(states) > 1 else states[0]
-                if now is None:
-                    raise ssh.BoardUnreachable("down")
-                return 0, now
-            if "set-active-boot-slot" in command:
-                self.calls.append("switch " + command.split("set-active-boot-slot ")[1][0])
-                return (0 if can_switch else 1), ""
-            if "journalctl" in command:
-                self.calls.append("log")
-                if log is None:
-                    raise ssh.BoardUnreachable("down")
-                return 0, log
-            if "reboot" in command:
-                self.calls.append("reboot")
-                return 0, ""
-            self.calls.append("check")
-            result = checks.pop(0) if len(checks) > 1 else checks[0]
-            if result is None:
-                raise ssh.BoardUnreachable("Timeout, server not responding.")
-            return 0, result
-
-        def install(address, swu):
-            self.calls.append("install")
-            return installed, "SWUpdate *failed* !\n"
-
-        with mock.patch.object(ssh, "try_to_run_on_board", try_run), \
-                mock.patch(f"{INSTALL}.send_swu", install):
+    def pipeline(self, argv, states, **kw):
+        """Run a command on a fake board; self.calls is what the board was told to do."""
+        with fake_board(states, **kw) as self.calls:
             status, self.text = run_cli(*argv)
         return status
 

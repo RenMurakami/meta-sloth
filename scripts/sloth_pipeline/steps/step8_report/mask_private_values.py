@@ -15,7 +15,7 @@ PATTERNS = [(re.compile(regex), new) for regex, new in (
     (r"\\*\$" + HASH_ID + r"\\*\$[^\s'\"\]:;]+", "<password-hash>"),
     (r"(?:gh[pousr]_|github_pat_|tskey-)[\w-]+", "<token>"),
     (r"(?i)\b(psk|passphrase|password)=(?:\"[^\"]*\"|'[^']*'|[^\s\"']+)", r"\1=<hidden>"),
-    (r"(?i)\b(ssid\s*[=:]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s\"']+)", r"\1<wifi-name>"),
+    (r"(?i)\b(ssid\s*[=:]\s*|ssid\s+(?=[\"']))(?:\"[^\"]*\"|'[^']*'|[^\s\"']+)", r"\1<wifi-name>"),
     (r"(?i)([/\\]Users[/\\])[^/\\\s]+", r"\1<user>"),
     (r"(?i)\b[\w-]+(?:\.[\w-]+)?\.ts\.net\b", "<tailnet-name>"),
     # Not systemd units such as wpa_supplicant@wlan0.service.

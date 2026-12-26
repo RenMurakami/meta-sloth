@@ -5,7 +5,7 @@ and the rootfs is new.  The boots after it are the ones the product does every d
 """
 
 from sloth_pipeline.steps.step5_gate2.run_gate2 import run_gate2
-from sloth_pipeline.steps.step5_gate2.save_gate_result import save_gate_result
+from sloth_pipeline.tools.archive.save_gate_result import save_gate_result
 from sloth_pipeline.tools.board.reboot_board import reboot_board
 from sloth_pipeline.tools.board.wait_for_healthy_boot import (
     find_boot_problem, wait_for_healthy_boot)
