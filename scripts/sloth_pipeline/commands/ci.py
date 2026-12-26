@@ -5,6 +5,8 @@ checked out in its own directory ($SLOTH_CI_DIR), with the meta-sloth commit it
 records and every other layer at its pinned commit.  The `sloth-pipeline build`
 of that commit then builds there and puts the result into the usual archive.
 The logs, without private values, go to GitHub Actions (github.py).
+
+The Git hook (hook.py) calls it with --background after a push.
 """
 
 import datetime
@@ -16,7 +18,7 @@ import sys
 from pathlib import Path
 
 from .. import archive, config, github, redact
-from ..common import die
+from ..common import Stop, die
 from ..repos import git
 
 # Clones the layers itself, so nothing comes from the workspace of the user.
@@ -29,6 +31,8 @@ def run(args):
     if ci_dir == cfg.ws or cfg.ws in ci_dir.parents:
         die(f"SLOTH_CI_DIR = {ci_dir} is inside the workspace {cfg.ws}")
     wanted = args.commit or _current_branch(cfg.ws)
+    if args.background:
+        return _start_in_background(cfg, ci_dir, wanted)
 
     ci_dir.parent.mkdir(parents=True, exist_ok=True)
     cfg.build_dir.mkdir(parents=True, exist_ok=True)
@@ -37,23 +41,59 @@ def run(args):
     locks = [_wait_for(ci_dir.with_name(ci_dir.name + ".lock"), "another CI run"),  # noqa: F841
              _wait_for(cfg.build_dir / ".sloth-pipeline.lock", "the build in the workspace")]
 
-    commit = _checkout(cfg.ws, ci_dir, wanted)
+    commit = _find(cfg.ws, ci_dir, wanted)
+    if args.once and (done := _ci_build_of(cfg, commit)):
+        print(f"sloth-pipeline: CI has built workspace {commit[:7]} already: {done['id']}")
+        return 0
+    if args.log:
+        os.truncate(args.log, 0)  # the run before has ended: its log makes room
+    started = datetime.datetime.now().isoformat(timespec="seconds")
+    try:
+        _checkout(ci_dir, commit)
+        _copy_secrets(cfg, ci_dir)
+    except Stop as stop:
+        _report(cfg, commit, started, 2, f"ERROR: {stop.msg}\n")
+        raise
     meta_sloth = git(ci_dir / "meta-sloth", "rev-parse", "--short=7", "HEAD")
     print(f"sloth-pipeline: CI of workspace {commit[:7]}, meta-sloth {meta_sloth}"
           f"  (in {ci_dir})")
-    _copy_secrets(cfg, ci_dir)
 
     # Settings for the workspace must not reach the build in ci_dir.
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("SLOTH_") or k == "SLOTH_ARCHIVE"}
     env.update(SLOTH_WORKSPACE=str(ci_dir), SLOTH_KAS_CONFIG=KAS_CONFIG,
                SLOTH_KAS_WORK_DIR="kas-fetch")
-    started = datetime.datetime.now().isoformat(timespec="seconds")
     status, output = _build(ci_dir, env)
     if status == 130:  # stopped with Ctrl-C: no result to show
         return status
     _report(cfg, commit, started, status, output)
     return status
+
+
+def _start_in_background(cfg, ci_dir, wanted):
+    """Start this command again, apart from the terminal, and return at once."""
+    log = ci_dir.with_name(ci_dir.name + ".log")
+    ci_dir.parent.mkdir(parents=True, exist_ok=True)
+    # Append: a run that waits for its turn must not damage the log of the one
+    # before.  Nothing of ours stays open in it, or `git push` would not return.
+    with open(log, "a") as out:
+        proc = subprocess.Popen(
+            [sys.executable, str(config.LAYER_DIR / "scripts" / "sloth-pipeline"), "ci", wanted,
+             "--once", "--log", str(log)],
+            cwd=cfg.ws, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+    url = git(cfg.ws, "remote", "get-url", "origin")
+    print(f"sloth-pipeline: CI of {wanted} runs in the background (usually 6 to 10 minutes)\n"
+          f"  result:  {github.actions_page(url)}\n"
+          f"  watch:   tail -f {log}\n"
+          f"  stop:    kill -INT -- -{proc.pid}")
+    return 0
+
+
+def _ci_build_of(cfg, commit):
+    """build.json of the newest build that CI made of a workspace commit, or None."""
+    return next((b for b in reversed(archive.load_builds(cfg.archive))
+                 if b.get("kas_config") == KAS_CONFIG
+                 and b["repos"].get("workspace", {}).get("commit") == commit), None)
 
 
 def _current_branch(ws):
@@ -129,8 +169,8 @@ def _wait_for(path, what):
     return lock
 
 
-def _checkout(ws, ci_dir, wanted):
-    """Check the wanted commit out in ci_dir, from GitHub; return its full hash."""
+def _find(ws, ci_dir, wanted):
+    """The full hash of a commit or branch on GitHub.  Clones it into ci_dir first."""
     if not (ci_dir / ".git").exists():
         url = git(ws, "remote", "get-url", "origin")
         if not url:
@@ -141,11 +181,15 @@ def _checkout(ws, ci_dir, wanted):
               or git(ci_dir, "rev-parse", "--verify", "--quiet", f"{wanted}^{{commit}}"))
     if not commit:
         die(f"{wanted} is not on GitHub.  Push the workspace first")
+    return commit
+
+
+def _checkout(ci_dir, commit):
+    """Put the files of the commit into ci_dir, with the submodules it records."""
     _git("-C", str(ci_dir), "checkout", "--quiet", "--force", "--detach", commit)
     _git("-C", str(ci_dir), "submodule", "--quiet", "sync")
     _git("-C", str(ci_dir), "submodule", "--quiet", "update", "--init", "--force",
          problem="Is the meta-sloth commit it records pushed?")
-    return commit
 
 
 def _git(*args, problem=""):

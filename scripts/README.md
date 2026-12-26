@@ -86,6 +86,7 @@ $S build --image prod               # only sloth-image (or --image dev)
 $S build --image prod --tegraflash  # also keep the flash bundle (release, full reflash)
 $S ci                               # build what is on GitHub, show the result there
 $S report <ID>                      # send the result of a CI build to GitHub again
+$S hook dev                         # from now on, a push of dev starts ci by itself
 $S list                             # one line per archived build
 $S check <ID>                       # Gate 1 again on an archived build
 $S deploy <ID>                      # install its sloth-image on the board, Gates 2 and 4
@@ -97,7 +98,8 @@ $S rollback                         # go back to the build in the other slot
 | Command | What it does |
 |---|---|
 | `build [--image both\|prod\|dev] [--tegraflash]` | Build, Gate 1, archive. `--image` defaults to `both`. `--tegraflash` also archives the tegraflash bundle (about 2.5 GB per image). |
-| `ci [commit]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there, then show the result on GitHub Actions. Default: the current branch, which must be pushed. See [CI](#ci). |
+| `ci [commit] [--once] [--background]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there, then show the result on GitHub Actions. Default: the current branch, which must be pushed. `--once` skips a commit that CI has built already. `--background` returns at once and implies `--once`. See [CI](#ci). |
+| `hook [branch ...] [--remove]` | Start `ci` by itself after a push of these workspace branches. Without a branch it shows the present setting. See [CI after a push](#ci-after-a-push). |
 | `report <ID> [--preview DIR]` | Send the result of an archived build to GitHub Actions again. With `--preview` it sends nothing and writes the files into `DIR`. |
 | `check <ID>` | Run Gate 1 again on an archived build, after Gate 1 itself changed. It rewrites `gate1-*.txt` and the Gate 1 results in `build.json`. |
 | `deploy <ID> [--image prod\|dev]` | Install an archived build on the board named by `SLOTH_BOARD`, reboot into it and run Gates 2 and 4. `--image` defaults to `prod`. See [Deploy](#deploy). |
@@ -164,6 +166,29 @@ of disk, and its machines have 14 GB.
 The result travels as a commit on the branch `ci-log`. Each result replaces the
 one before, so the branch never grows; the Actions page keeps the older runs for
 90 days. Do not merge that branch.
+
+### CI after a push
+
+```bash
+sloth-pipeline hook dev
+```
+
+After that, a `git push` of the workspace's `dev` starts two things. GitHub runs
+its light check (`.github/workflows/check.yml` of the workspace), and this PC
+runs `ci --background`. The push itself does not wait for either of them, and a
+failed CI does not undo it.
+
+- The push prints where the log is and how to stop the run. The PC must stay on
+  until the run ends.
+- Push meta-sloth before the workspace. Otherwise CI cannot get the commit, and
+  shows that as a failure on GitHub.
+- Pushes during a run wait for their turn. Then only the newest commit is built.
+- A refused push starts nothing. Neither does a fetch of somebody else's work.
+
+`hook` writes the file `.git/hooks/reference-transaction` of the workspace. It
+stores the `SLOTH_*` settings of your shell in it, because an editor that pushes
+may not have them. Run `hook` again after changing one. The file is not on
+GitHub, so every clone needs its own. `hook --remove` deletes it.
 
 ### Build ID
 

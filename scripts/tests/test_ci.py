@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -36,7 +37,7 @@ for kind, verdict in (("prod", "pass"), ("dev", "fail" if status else "pass")):
     (build / f"gate1-{kind}.txt").write_text(f"Gate 1 {kind}: {verdict}\\n")
     images[kind] = {"gate1": {"verdict": verdict}}
 json.dump({"id": build.name, "started": datetime.datetime.now().isoformat(timespec="seconds"),
-           "kas_exit": 0, "images": images,
+           "kas_exit": 0, "images": images, "kas_config": os.environ["SLOTH_KAS_CONFIG"],
            "repos": {"workspace": {"commit": commit, "dirty": False}}},
           open(build / "build.json", "w"))
 print("the build ran")
@@ -55,13 +56,12 @@ class CiTest(unittest.TestCase):
         self.tmp = Path(tmp.name).resolve()
         self.ws, self.ci = self.tmp / "ws", self.tmp / "ci"
         (self.tmp / "archive").mkdir()
-        config = {"protocol.file.allow": "always", "user.name": "t",
-                  "user.email": "t@example.invalid", "init.defaultBranch": "main"}
+        (self.tmp / ".gitconfig").write_text(
+            "[protocol \"file\"]\nallow = always\n[init]\ndefaultBranch = main\n"
+            "[user]\nname = t\nemail = t@example.invalid\n")
         env = {"SLOTH_WORKSPACE": str(self.ws), "SLOTH_ARCHIVE": str(self.tmp / "archive"),
                "SLOTH_CI_DIR": str(self.ci), "SLOTH_MACHINE": "other", "HOME": str(self.tmp),
-               "GIT_CONFIG_COUNT": str(len(config))}
-        for i, (key, value) in enumerate(config.items()):
-            env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = key, value
+               "GIT_CONFIG_GLOBAL": str(self.tmp / ".gitconfig")}
         patch = mock.patch.dict(os.environ, env)
         patch.start()
         self.addCleanup(patch.stop)
@@ -238,6 +238,77 @@ class CiTest(unittest.TestCase):
         status, out = self.run_ci()
         self.assertEqual(status, 2)
         self.assertIn("Is the meta-sloth commit it records pushed?", out)
+        # Nobody watches a run in the background, so GitHub shows the reason.
+        self.assertEqual(self.sent("state"), "failure\n")
+        self.assertIn("Is the meta-sloth commit it records pushed?", self.sent("summary.md"))
+
+    def test_once(self):
+        self.assertIn("the build ran", self.run_ci("--once")[1])
+        status, out = self.run_ci("--once")
+        self.assertEqual(status, 0)
+        self.assertIn("has built", out)
+        self.assertNotIn("the build ran", out)
+        self.assertIn("the build ran", self.run_ci()[1])
+
+    def push(self, *args):
+        """git push as an editor does it: without the settings of the shell.  Its output."""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SLOTH_")}
+        r = subprocess.run(["git", "-C", str(self.ws), "push", *args], env=env, timeout=20,
+                           capture_output=True, text=True)
+        return r.stdout + r.stderr
+
+    def commit(self):
+        git(self.ws, "commit", "-q", "--allow-empty", "-m", "next")
+
+    def test_push_starts_ci(self):
+        self.assertIn("starts nothing", self.run_cli("hook")[1])
+        self.assertIn("to dev or feature/x starts CI",
+                      self.run_cli("hook", "dev", "feature/x")[1])
+        self.commit()
+        out = self.push()
+        self.assertIn("CI of dev runs in the background", out)
+        log = self.tmp / "ci.log"
+        for _ in range(200):
+            if "result on GitHub" in log.read_text():
+                break
+            time.sleep(0.1)
+        self.assertEqual((self.sent("commit") or "").strip(), self.head(self.ws), log.read_text())
+        self.assertIn("the build ran", log.read_text())
+
+    def test_what_does_not_start_ci(self):
+        self.run_cli("hook", "dev")
+        self.commit()
+        git(self.ws, "branch", "other")
+        self.assertNotIn("background", self.push("origin", "other"))
+        hook = self.tmp / "ws.git/hooks/pre-receive"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        self.assertIn("rejected", self.push())
+        hook.unlink()
+        # Somebody else pushes; we fetch it.
+        subprocess.run(["git", "clone", "-q", "-b", "dev", f"{self.tmp}/ws.git",
+                        f"{self.tmp}/else"], check=True, capture_output=True)
+        git(self.tmp / "else", "commit", "-q", "--allow-empty", "-m", "theirs")
+        git(self.tmp / "else", "push", "-q")
+        git(self.ws, "fetch", "-q")
+        self.assertFalse((self.tmp / "ci.log").exists())
+        self.run_cli("hook", "--remove")
+        git(self.ws, "reset", "-q", "--hard", "origin/dev")
+        self.commit()
+        self.assertNotIn("background", self.push())
+
+    def test_hook_of_somebody_else_stays(self):
+        path = self.ws / ".git/hooks/reference-transaction"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("#!/bin/sh\n")
+        self.assertEqual(self.run_cli("hook", "dev")[0], 2)
+        self.assertEqual(self.run_cli("hook", "--remove")[0], 2)
+        self.assertEqual(path.read_text(), "#!/bin/sh\n")
+
+    def test_hook_with_a_bad_branch_name(self):
+        for name in ("a b", "$(id)", "a;b", "..", "a)b"):
+            self.assertEqual(self.run_cli("hook", name)[0], 2, name)
 
     def test_missing_secret(self):
         (self.ws / SECRETS[0]).unlink()

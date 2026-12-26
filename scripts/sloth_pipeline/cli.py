@@ -3,13 +3,15 @@
 import argparse
 import sys
 
-from .commands import build, check, ci, deploy, gate2, gate4, list_builds, report, rollback
+from .commands import (build, check, ci, deploy, gate2, gate4, hook, list_builds, report,
+                       rollback)
 
 COMMANDS = {
     "build": build.run,
     "check": check.run,
     "ci": ci.run,
     "report": report.run,
+    "hook": hook.run,
     "deploy": deploy.run,
     "gate2": gate2.run,
     "gate4": gate4.run,
@@ -37,11 +39,21 @@ def parser():
     i = sub.add_parser("ci", help="build a commit that is on GitHub, in a directory of its own")
     i.add_argument("commit", nargs="?",
                    help="commit or branch of the workspace (default: the current branch)")
+    i.add_argument("--background", action="store_true",
+                   help="return at once and build in the background, with --once")
+    i.add_argument("--once", action="store_true",
+                   help="do nothing if CI has built that commit already")
+    i.add_argument("--log", help=argparse.SUPPRESS)  # where --background sends the output
 
     r = sub.add_parser("report", help="show the result of an archived build on GitHub Actions")
     r.add_argument("id", help="build ID, as 'sloth-pipeline list' shows it")
     r.add_argument("--preview", metavar="DIR",
                    help="send nothing; write what would be sent into the new directory DIR")
+
+    h = sub.add_parser("hook", help="start CI by itself after a push of the workspace")
+    h.add_argument("branches", nargs="*", metavar="branch",
+                   help="the branches that start it (default: show the present setting)")
+    h.add_argument("--remove", action="store_true", help="a push starts nothing any more")
 
     c = sub.add_parser("check", help="run Gate 1 again on an archived build")
     c.add_argument("id", help="build ID, as 'sloth-pipeline list' shows it")
