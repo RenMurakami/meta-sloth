@@ -1,0 +1,157 @@
+#!/bin/sh
+# sloth-repair: look at and repair the rootfs slots from the Sloth rescue system.
+#
+# Runs on the board, over SSH from a PC on the same wired network:
+#
+#   ssh root@<board-ip> sloth-repair status
+#   ssh root@<board-ip> sloth-repair check   < sloth-image-<machine>.swu
+#   ssh root@<board-ip> sloth-repair install < sloth-image-<machine>.swu
+#   ssh root@<board-ip> sloth-repair reset A
+#
+# "install" does what a normal OTA does, with the same SWUpdate, the same .swu
+# and the same signature check: it writes the slot that is not current, stages
+# the boot loader capsule on the ESP, and clears the slot's "unbootable" mark.
+# The update is read from stdin and written as it arrives, so it does not have
+# to fit into RAM.  Nothing on /data or /rec is touched.
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+DISK=@BOOTDISK@
+LINKS=/dev/disk/sloth-boot
+PUBKEY=/usr/share/swupdate/swupdate.pem
+GUID=781e084c-a330-417c-b678-38e696380cb9
+MNT=/run/sloth-repair
+
+die() { echo "sloth-repair: $*" >&2; exit 1; }
+
+usage() {
+    cat >&2 <<END
+usage: sloth-repair status             show both slots
+       sloth-repair check   < <swu>    verify an update, write nothing
+       sloth-repair install < <swu>    write it into the slot that is not current
+       sloth-repair reset A|B          only clear a slot's "unbootable" mark
+END
+    exit 2
+}
+
+# /dev/disk/sloth-boot/<partition name>: the names sw-description writes to.
+# A udev rule makes these links in the normal system (sloth-bootdisk); there is
+# no udev here, so take the names from the kernel, for the boot disk only.
+make_links() {
+    mkdir -p "$LINKS"
+    for p in /sys/class/block/"$DISK"p*; do
+        name=$(sed -n 's/^PARTNAME=//p' "$p/uevent" 2>/dev/null)
+        [ -n "$name" ] && ln -sf "../../${p##*/}" "$LINKS/$name"
+    done
+    for name in APP APP_b esp; do
+        [ -b "$LINKS/$name" ] || die "no partition '$name' on /dev/$DISK: the disk or its partition table is damaged, a full flash is needed"
+    done
+}
+
+partition() { if [ "$1" = A ]; then echo "$LINKS/APP"; else echo "$LINKS/APP_b"; fi; }
+
+current_slot() {
+    case "$(nvbootctrl get-current-slot)" in
+        0) echo A ;;
+        1) echo B ;;
+        *) return 1 ;;
+    esac
+}
+
+# The mark L4TLauncher sets after three failed boots of a slot: a UEFI variable,
+# 4 bytes of attributes, then 0 = normal or 255 = unbootable.  efivarfs cannot
+# seek, so read all of it.
+slot_mark() {
+    f=/sys/firmware/efi/efivars/RootfsStatusSlot$1-$GUID
+    [ -r "$f" ] || { echo unknown; return; }
+    # shellcheck disable=SC2046  # one word per byte
+    set -- $(hexdump -v -e '1/1 "%u "' "$f")
+    case "$5" in
+        0) echo normal ;;
+        255) echo unbootable ;;
+        *) echo "unknown (${5:-empty})" ;;
+    esac
+}
+
+clear_mark() {
+    (. /usr/bin/uefi_common.func
+     set_efi_var "RootfsStatusSlot$1" "$GUID" "\x00\x00\x00\x00")
+    [ "$(slot_mark "$1")" = normal ] || die "could not clear the mark of slot $1 (now: $(slot_mark "$1"))"
+}
+
+# What is installed on a slot.  noload: do not replay the journal, so that
+# looking at a damaged slot does not change it.
+slot_content() {
+    mkdir -p "$MNT"
+    if ! mount -t ext4 -o ro,noload "$(partition "$1")" "$MNT" 2>/dev/null; then
+        echo "no readable file system"
+        return
+    fi
+    id=$(sed -n 's/^SLOTH_BUILD_ID = //p' "$MNT/etc/buildinfo" 2>/dev/null)
+    image=$(sed -n 's/^IMAGE_BASENAME = //p' "$MNT/etc/buildinfo" 2>/dev/null)
+    umount "$MNT"
+    echo "${image:-no image name}, build ${id:-unknown}"
+}
+
+status() {
+    cur=$(current_slot) || die "nvbootctrl cannot tell the current slot"
+    for s in A B; do
+        if [ "$s" = "$cur" ]; then note="current"; else note="'install' writes here"; fi
+        echo "slot $s: $(slot_mark $s); $(slot_content $s); $note"
+    done
+}
+
+# install [-n]: -n verifies everything and writes nothing.
+install_swu() {
+    [ ! -t 0 ] || die "the update comes from stdin: ssh root@<board-ip> sloth-repair install < <file>.swu"
+    [ -r "$PUBKEY" ] || die "$PUBKEY is missing: this rescue image was built without SLOTH_SWUPDATE_PUBKEY"
+    case "$(current_slot)" in
+        A) select=system,slot_a; target=B ;;
+        B) select=system,slot_b; target=A ;;
+        *) die "nvbootctrl cannot tell the current slot" ;;
+    esac
+
+    # One at a time: two writers would destroy each other's file system.
+    mkdir /run/sloth-repair.lock 2>/dev/null || die "another sloth-repair is running (if not: rmdir /run/sloth-repair.lock)"
+    trap 'umount /boot/efi 2>/dev/null; rmdir /run/sloth-repair.lock' EXIT
+    trap 'exit 1' HUP INT TERM
+
+    mkdir -p /run/swupdate /boot/efi
+    if [ -z "$1" ]; then
+        mount -t vfat "$LINKS/esp" /boot/efi || die "cannot mount the ESP"
+        echo "sloth-repair: writing slot $target ($(readlink -f "$(partition "$target")"))"
+    fi
+
+    # /proc/self/fd/0, not /dev/stdin: that link is made by udev, too.
+    # shellcheck disable=SC2086  # $1 is -n or nothing
+    if ! swupdate $1 -l 3 -k "$PUBKEY" -e "$select" -i /proc/self/fd/0; then
+        [ -n "$1" ] && die "the update is not valid for this board, see above; nothing was written"
+        die "SWUpdate failed, see above.  Slot $target may be incomplete: run install again before you reboot"
+    fi
+    if [ -n "$1" ]; then
+        echo "sloth-repair: the update is valid for slot $target; nothing was written"
+        return
+    fi
+
+    sync
+    umount /boot/efi || die "cannot unmount the ESP"
+    # The update's own script clears the mark, but only warns if that fails.
+    [ "$(slot_mark "$target")" = normal ] || clear_mark "$target"
+    echo "sloth-repair: slot $target is installed and marked normal."
+    echo "sloth-repair: 'reboot' starts it.  The boot loader updates itself first, so it takes a few minutes."
+}
+
+[ $# -ge 1 ] || usage
+make_links
+case "$1" in
+    status) status ;;
+    check) install_swu -n ;;
+    install) install_swu "" ;;
+    reset)
+        case "$2" in
+            A|B) clear_mark "$2"; status ;;
+            *) usage ;;
+        esac
+        ;;
+    *) usage ;;
+esac

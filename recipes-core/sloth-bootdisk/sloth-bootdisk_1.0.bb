@@ -26,7 +26,8 @@ do_install() {
 }
 
 FILES:${PN} = "${nonarch_base_libdir}/udev/rules.d"
-RDEPENDS:${PN} = "udev"
+# Only recommended, so that the rescue system can leave udev out.
+RRECOMMENDS:${PN} = "udev"
 
 # TNSPEC_BOOTDEV comes from the machine configuration.
 PACKAGE_ARCH = "${MACHINE_ARCH}"

@@ -8,7 +8,7 @@
 # Everything runs from RAM.  Nothing here mounts or writes a disk: it only
 # brings up wired Ethernet, an SSH server (keys only) and login prompts on
 # the serial console and the screen, so the board can be looked at and
-# repaired.
+# repaired by hand (sloth-repair).
 
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 
@@ -32,7 +32,9 @@ hostname sloth-rescue
 trap 'say "rebooting"; sync; umount -a -r 2>/dev/null; reboot -f' TERM INT
 
 # PCIe first: the NVMe and the r8168 Ethernet controller both sit behind it.
-for m in phy-tegra194-p2u pcie-tegra194 nvme r8168; do
+# The last two are the battery-backed clock; the kernel sets the system time
+# from it as soon as it appears.
+for m in phy-tegra194-p2u pcie-tegra194 nvme r8168 nvidia-vrs-pseq nvvrs-pseq-rtc; do
     modprobe "$m" 2>/dev/null || say "modprobe $m failed"
 done
 

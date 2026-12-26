@@ -9,6 +9,9 @@ LICENSE = "MIT"
 #   phy-tegra194-p2u, pcie-tegra194  PCIe; the NVMe and the r8168 sit behind it
 #   nvme                             the boot disk
 #   nv-kernel-module-r8168           wired Ethernet (out-of-tree driver)
+#   nv-kernel-module-*pseq*          the battery-backed clock (rtc0)
+# With meta-swupdate in the build, the repair tool comes on top
+# (dynamic-layers/meta-swupdate/recipes-core/images/sloth-rescue-image.bbappend).
 PACKAGE_INSTALL = " \
     sloth-rescue-init \
     base-files \
@@ -20,6 +23,8 @@ PACKAGE_INSTALL = " \
     kernel-module-pcie-tegra194 \
     kernel-module-nvme \
     nv-kernel-module-r8168 \
+    nv-kernel-module-nvidia-vrs-pseq \
+    nv-kernel-module-nvvrs-pseq-rtc \
     ${ROOTFS_BOOTSTRAP_INSTALL} \
 "
 

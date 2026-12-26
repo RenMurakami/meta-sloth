@@ -76,13 +76,44 @@ Ethernet, SSH (keys only) and login prompts on the serial console and HDMI. It
 does not touch any disk by itself. No SD card is involved, so it also works on
 production modules, which have no SD slot.
 
+It is made for repair by a person: a board that ends up here comes to the lab
+and is connected by cable. It does not use Wi-Fi or Tailscale, and it never
+repairs anything on its own. The tool on it is
+[`sloth-repair`](dynamic-layers/meta-swupdate/recipes-core/sloth-rescue/files/sloth-repair.in),
+run over SSH from a PC on the same network:
+
+```bash
+# dropbear makes a new host key on every rescue boot
+rescue() { ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@<board-ip> "$@"; }
+
+rescue sloth-repair status                  # both slots: the mark, the build on it
+rescue sloth-repair check   < <file>.swu    # verify only, write nothing
+rescue sloth-repair install < <file>.swu    # write the slot that is not current
+rescue reboot
+```
+
+`install` uses the same SWUpdate, `.swu` file and signature check as an OTA, and
+clears the slot's "unbootable" mark at the end. If it fails, the mark stays, so
+the board comes back to the rescue system. The other slot is then repaired by a
+normal OTA. When the slots themselves are fine and only the marks are wrong,
+`sloth-repair reset A` (or `B`) is enough. `/data` and `/rec` are not touched.
+
 - NVIDIA's template gives `recovery` 80 MiB; the kernel alone is about 42 MiB.
   The machine config raises it to 160 MiB, which grows `recovery_alt` too, and
   [`tegra-storage-layout_%.bbappend`](recipes-bsp/tegra-binaries/tegra-storage-layout_%.bbappend)
   shrinks the `reserved` partition in front of `APP` by the same amount, so
   `APP`, `APP_b`, `/data` and `/rec` keep their offsets.
 - The tegraflash bundle carries the rescue boot image as `sloth-rescue.img`,
-  and a flash writes it. An OTA never rewrites `recovery`.
+  and a flash writes it. An OTA never rewrites `recovery`. To update it on a
+  running board, keep a copy of the old image, write the new one and compare:
+
+  ```bash
+  img=sloth-rescue-image-sloth-orin-nano-nvme.cpio.gz.cboot
+  rec=/dev/disk/sloth-boot/recovery
+  ssh root@<board-ip> "dd if=$rec bs=1M" > old-recovery.img
+  ssh root@<board-ip> "dd of=$rec bs=1M && sync" < $img
+  ssh root@<board-ip> "cmp -s -n $(stat -Lc %s $img) - $rec && echo same || echo DIFFERENT" < $img
+  ```
 - To try it without breaking a slot, boot it once through a UEFI entry that
   passes `bootmode=recovery` to L4TLauncher. The entry stays out of
   `BootOrder`; `reboot` in the rescue system returns to the normal boot.
@@ -91,8 +122,6 @@ production modules, which have no SD slot.
   efibootmgr -C -d /dev/nvme0n1 -p 11 -L "Sloth rescue (test)" \
       -l '\EFI\BOOT\bootaa64.efi' -u bootmode=recovery
   efibootmgr -n <its Boot number> && reboot
-  # dropbear makes a new host key on every rescue boot:
-  ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@<board-ip>
   ```
 
 Partition sizes are fixed in the GPT at flash time. Changing them means a
@@ -120,7 +149,7 @@ which holds everything they share:
 |---|---|
 | [`sloth-image.bb`](recipes-core/images/sloth-image.bb) | Production. Key-based root SSH only. CUDA + TensorRT + trimmed OpenCV, can-utils, v4l-utils, i2c-tools, libgpiod, tegrastats. |
 | [`sloth-image-dev.bb`](recipes-core/images/sloth-image-dev.bb) | Bench work. Everything above **plus** passwordless root, serial autologin, `tools-debug`, strace, gdb, python3-opencv, and GStreamer measurement (`gst-perf`, `gst-shark`, `videotestsrc`). Never ship it. |
-| [`sloth-rescue-image.bb`](recipes-core/images/sloth-rescue-image.bb) | The rescue system for the `recovery` partition (`cpio.gz.cboot`: kernel + initramfs, about 47 MiB). busybox, dropbear (keys only, `SLOTH_SSH_AUTHORIZED_KEYS` is mandatory), the PCIe, NVMe and r8168 modules. Console login uses `SLOTH_ROOT_PASSWORD_HASH_FILE`. Built and bundled automatically by the NVMe machine's images. |
+| [`sloth-rescue-image.bb`](recipes-core/images/sloth-rescue-image.bb) | The rescue system for the `recovery` partition (`cpio.gz.cboot`: kernel + initramfs, about 53 MiB). busybox, dropbear (keys only, `SLOTH_SSH_AUTHORIZED_KEYS` is mandatory), the PCIe, NVMe, r8168 and clock modules, SWUpdate and `sloth-repair`. Console login uses `SLOTH_ROOT_PASSWORD_HASH_FILE`. Built and bundled automatically by the NVMe machine's images. |
 
 **Login policy (architecture D5).** `sloth-image` installs
 `${ROOT_HOME}/.ssh/authorized_keys` (`/root/.ssh/authorized_keys`) from `SLOTH_SSH_AUTHORIZED_KEYS`, an absolute
@@ -150,6 +179,7 @@ hardening — that is how `sloth-image-dev` stays usable on the bench.
 | [`recipes-core/sloth-bootdisk/`](recipes-core/sloth-bootdisk/) | `/dev/disk/sloth-boot/<partition name>` links for the boot disk. The other disk uses the same partition names, and so does a second disk with a Sloth layout (`sloth-data`, `sloth-rec`). The OTA, the ESP mount, and the `/data` and `/rec` mounts all go through these links. |
 | [`recipes-core/sloth-watchdog/`](recipes-core/sloth-watchdog/) | `RuntimeWatchdogSec=30s`: the hardware watchdog resets the board if systemd stops responding. |
 | [`recipes-core/sloth-rescue/`](recipes-core/sloth-rescue/) | The rescue system's `/init` (PID 1: modules, DHCP, dropbear, getty on `ttyTCU0` and `tty1`), its udhcpc hook and login banner. |
+| [`dynamic-layers/meta-swupdate/recipes-core/sloth-rescue/`](dynamic-layers/meta-swupdate/recipes-core/sloth-rescue/) | `sloth-repair`, the repair tool of the rescue system. |
 | [`recipes-bsp/tegra-binaries/tegra-storage-layout_%.bbappend`](recipes-bsp/tegra-binaries/tegra-storage-layout_%.bbappend) | NVMe layout: bigger `recovery`/`recovery_alt`, smaller `reserved`, and file names for `recovery` (`sloth-rescue.img`) and `recovery-dtb` (the kernel DTB). Only with `SLOTH_RESCUE_IMAGE` set. |
 | [`recipes-devtools/cuda/sloth-cuda-env_1.0.bb`](recipes-devtools/cuda/) | CUDA environment setup on the device. |
 | `recipes-core/images/tegra-*-initramfs.bbappend` | Initramfs adjustments for this machine. |
@@ -357,12 +387,10 @@ Known open items:
   `nvbootctrl verify`, and after three failed boots the other slot starts
   (2026-12-25). A boot that stops in emergency mode is not covered, because
   the check itself does not run there.
-- Rescue system: it boots, and is reachable over SSH, but cannot repair
-  anything yet. Planned: SWUpdate to rewrite a slot from a `.swu` (USB stick or
-  upload), then resetting the slot status to normal (L4TLauncher clears it on
-  the way into recovery). It also has no RTC driver, so its clock reads 1970.
-  The automatic path (both slots unbootable) is untested; only the
-  `bootmode=recovery` entry has been tried.
+- Rescue system: tested on hardware (2026-12-25). With both slots marked
+  unbootable the board starts it by itself, and `sloth-repair install` brought
+  a slot back. Boards flashed before that date still hold the old rescue image
+  without `sloth-repair` until `recovery` is rewritten (see above).
 - The ESP is a single copy that the OTA rewrites in place. The rescue system
   depends on it too, because L4TLauncher lives there. `esp_alt` exists but is
   not used.
