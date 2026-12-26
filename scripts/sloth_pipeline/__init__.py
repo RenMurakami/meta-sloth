@@ -13,5 +13,5 @@ Modules:
   board       the board over SSH: commands, installing a .swu, slots, reboot
   gate2       Gate 2: the checks on the running board
   archive     the build archive ($SLOTH_ARCHIVE/<ID>/)
-  commands/   one module per subcommand (build, check, deploy, gate2, rollback, list)
+  commands/   one module per subcommand (build, check, deploy, gate2, gate4, rollback, list)
 """

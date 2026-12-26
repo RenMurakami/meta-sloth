@@ -87,6 +87,19 @@ def install(board, swu):
         return status == 0, out.read().decode(errors="replace")
 
 
+def boot_problem(after, build_id, image):
+    """Why this build does not run after a reboot, or None if it does.
+
+    after is what wait_for_good_boot() returned.
+    """
+    if after is None:
+        return f"no healthy boot within {BOOT_TIMEOUT // 60} minutes"
+    if after.get("SLOTH_BUILD_ID") != build_id or after.get("IMAGE_BASENAME") != image:
+        return (f"the board runs {after.get('SLOTH_BUILD_ID')} ({after.get('IMAGE_BASENAME')}) "
+                "after the reboot")
+    return None
+
+
 def log(board):
     """The log of this boot and the state of the slots, as text."""
     return run(board, "nvbootctrl dump-slots-info; nvbootctrl -t rootfs dump-slots-info; "

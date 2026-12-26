@@ -49,9 +49,9 @@ class DeployTest(unittest.TestCase):
     def deploy(self, states, build=NEW, **kw):
         return self.pipeline(["deploy", build], states, **kw)
 
-    def pipeline(self, argv, states, gate2=GATE2_PASS, installed=True, can_switch=True):
+    def pipeline(self, argv, states, checks=(GATE2_PASS,), installed=True, can_switch=True):
         """Run a command; states are what the board answers, in order (the last repeats)."""
-        self.calls, states = [], list(states)
+        self.calls, states, checks = [], list(states), list(checks)
 
         def try_run(address, command, stdin=b"", timeout=60):
             if command == board.STATE_COMMAND:
@@ -65,8 +65,11 @@ class DeployTest(unittest.TestCase):
             if "journalctl" in command:
                 self.calls.append("log")
                 return 0, LOG
-            self.calls.append("reboot" if "reboot" in command else "gate2")
-            return 0, gate2
+            if "reboot" in command:
+                self.calls.append("reboot")
+                return 0, ""
+            self.calls.append("check")
+            return 0, checks.pop(0) if len(checks) > 1 else checks[0]
 
         def install(address, swu):
             self.calls.append("install")
@@ -87,18 +90,48 @@ class DeployTest(unittest.TestCase):
     def test_good_build(self):
         booting = state(NEW, 2, health="no")
         self.assertEqual(self.deploy([state(OLD, 1), state(OLD, 1), None, booting,
-                                      state(NEW, 2)]), 0)
-        self.assertEqual(self.calls, ["install", "reboot", "gate2"])
+                                      state(NEW, 2), state(NEW, 4)]), 0)
+        self.assertEqual(self.calls, ["install", "reboot", "check", "reboot", "check"])
+        self.assertEqual(self.image()["gate4"]["verdict"], "pass")
+        self.assertTrue((self.dir / "gate4-prod.txt").is_file())
         self.assertEqual(self.image()["status"], "verified")
 
     def test_gate2_failure_goes_back(self):
         # Boot 1 is slot 1, boot 2 slot 0 and boot 3 slot 1 again.
         self.assertEqual(self.deploy([state(OLD, 1), state(NEW, 2), None, state(OLD, 3)],
-                                     gate2=GATE2_FAIL), 1)
-        self.assertEqual(self.calls, ["install", "reboot", "gate2", "log", "switch 1", "reboot"])
+                                     checks=[GATE2_FAIL]), 1)
+        self.assertEqual(self.calls, ["install", "reboot", "check", "log", "switch 1", "reboot"])
         self.assertEqual(self.image()["status"], "rejected")
         self.assertEqual((self.dir / "board-log-prod.txt").read_text(), LOG)
         self.assertIn("rollback done: slot 1 runs sloth-image " + OLD, self.text)
+
+    def test_gate4_failure_goes_back(self):
+        self.assertEqual(self.deploy([state(OLD, 1), state(NEW, 2), state(NEW, 4), state(OLD, 5)],
+                                     checks=[GATE2_PASS, GATE2_FAIL]), 1)
+        self.assertEqual(self.calls, ["install", "reboot", "check", "reboot", "check",
+                                      "log", "switch 1", "reboot"])
+        self.assertEqual(self.image()["gate2"]["verdict"], "pass")
+        self.assertEqual(self.image()["gate4"]["verdict"], "fail")
+        self.assertEqual(self.image()["status"], "rejected")
+
+    def test_board_goes_back_by_itself_in_gate4(self):
+        self.assertEqual(self.deploy([state(OLD, 1), state(NEW, 2), None, state(OLD, 5)]), 1)
+        self.assertEqual(self.calls, ["install", "reboot", "check", "reboot"])
+        self.assertEqual(self.image()["status"], "rejected")
+        self.assertIn(OLD, self.image()["gate4"]["failed"][0])
+
+    def test_gate4_command(self):
+        self.assertEqual(self.pipeline(["gate4"], [state(NEW, 2), None, state(NEW, 4)]), 0)
+        self.assertEqual(self.calls, ["reboot", "check"])
+        self.assertEqual(self.pipeline(["gate4"], [state(NEW, 2), state(NEW, 4)],
+                                       checks=[GATE2_FAIL]), 1)
+        self.assertEqual(self.calls, ["reboot", "check"])
+        self.assertEqual(self.pipeline(["gate4"], [state(NEW, 2, health="no")]), 2)
+        self.assertEqual(self.calls, [])
+
+    def test_same_build_in_the_other_slot_fails_gate4(self):
+        self.assertEqual(self.pipeline(["gate4"], [state(NEW, 2), state(NEW, 3)]), 1)
+        self.assertIn("changed to slot 1", self.text)
 
     def test_rollback_command(self):
         self.assertEqual(self.pipeline(["rollback"], [state(NEW, 2), None, state(OLD, 3)]), 0)

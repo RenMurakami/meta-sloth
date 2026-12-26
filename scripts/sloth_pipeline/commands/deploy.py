@@ -1,7 +1,7 @@
-"""sloth-pipeline deploy <ID>: install an archived build and run Gate 2 on it.
+"""sloth-pipeline deploy <ID>: install an archived build and run Gates 2 and 4 on it.
 
 The .swu goes into the slot that is not running, so the build that runs now
-stays on the board as the fallback.  If Gate 2 fails, the board goes back to it.
+stays on the board as the fallback.  If a gate fails, the board goes back to it.
 """
 
 import json
@@ -9,6 +9,7 @@ import json
 from .. import board, gate2
 from ..common import die
 from ..config import IMAGES, Config
+from .gate4 import reboot_and_check
 from .rollback import go_back
 
 
@@ -33,16 +34,23 @@ def run(args):
     print("  installed; rebooting")
     board.reboot(address)
     after = board.wait_for_good_boot(address, before["BOOT_ID"])
-    problem = _boot_problem(after, args.id, image)
+    problem = board.boot_problem(after, args.id, image)
     if problem:
         gate2.record(cfg.archive / args.id, image, problem + "\n", [problem])
         print(f"\nsloth-pipeline: {args.id}: deploy FAIL: {problem}")
         return 1
     print(f"  slot {after['SLOT']} runs it and passed the health gate\n")
-    if gate2.check(address, cfg.archive, args.id, image):
-        return 0
+    new_slot = after["SLOT"]
+    passed = gate2.check(address, cfg.archive, args.id, image)
     print()
-    go_back(address, cfg.archive, after)
+    if passed:
+        passed, after = reboot_and_check(address, cfg.archive, after)
+    if passed:
+        print(f"\nsloth-pipeline: {args.id}: deploy PASS")
+        return 0
+    if after and after.get("SLOT") == new_slot:
+        print()
+        go_back(address, cfg.archive, after)
     return 1
 
 
@@ -72,13 +80,3 @@ def _check_board(now, build_id, image, machine):
     if now.get("HEALTH") != "ok":
         die("the running build has not passed its health gate, so it is no safe "
             "fallback.  Wait for the boot to finish, or repair the board first")
-
-
-def _boot_problem(after, build_id, image):
-    """Why the new build does not run, or None if it does."""
-    if after is None:
-        return f"no healthy boot within {board.BOOT_TIMEOUT // 60} minutes"
-    if after.get("SLOTH_BUILD_ID") != build_id or after.get("IMAGE_BASENAME") != image:
-        return (f"the board runs {after.get('SLOTH_BUILD_ID')} ({after.get('IMAGE_BASENAME')}) "
-                "after the reboot, not the new build")
-    return None

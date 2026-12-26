@@ -2,7 +2,8 @@
 
 The checks themselves are in scripts/sloth-target-check.sh, which runs on the
 board and prints one PASS, FAIL or INFO line per check.  This module sends it,
-reads the result, decides and writes the result into the archive.
+reads the result, decides and writes the result into the archive.  Gate 4 runs
+the same checks after one more reboot (commands/gate4.py).
 """
 
 import datetime
@@ -18,16 +19,16 @@ ON_BOARD = "/tmp/sloth-target-check.sh"
 SUMMARY = "=== summary:"
 
 
-def check(address, archive, build_id, image):
-    """Run Gate 2 on the build the board runs, and save it.  True if it passed."""
-    print(f"Gate 2: {image} {build_id}")
+def check(address, archive, build_id, image, gate=2):
+    """Check the build the board runs, and save the result.  True if it passed."""
+    print(f"Gate {gate}: {image} {build_id}")
     text = run_checks(address)
     failed = failures(text)
     result = "FAIL" if failed else "PASS"
     print(short_report(text), end="")
     print(f"  => {result} ({len(failed)} FAIL)")
-    saved = record(archive / build_id, image, text, failed)
-    print(f"\nsloth-pipeline: {build_id}: Gate 2 {result}  -> "
+    saved = record(archive / build_id, image, text, failed, gate)
+    print(f"\nsloth-pipeline: {build_id}: Gate {gate} {result}  -> "
           + (str(saved) if saved else "not saved: this build is not in the archive"))
     return not failed
 
@@ -61,8 +62,8 @@ def short_report(text):
     return "\n".join(lines) + "\n"
 
 
-def record(build_dir, image, text, failed):
-    """Write gate2-<kind>.txt and the "gate2" part of build.json.
+def record(build_dir, image, text, failed, gate=2):
+    """Write gate<N>-<kind>.txt and the "gate<N>" part of build.json.
 
     Return the path of the report, or None if the archive has no such build.
     """
@@ -72,9 +73,9 @@ def record(build_dir, image, text, failed):
     img = build.get("images", {}).get(kind)
     if img is None:
         return None
-    report = build_dir / f"gate2-{kind}.txt"
+    report = build_dir / f"gate{gate}-{kind}.txt"
     report.write_text(text)
-    img["gate2"] = {
+    img[f"gate{gate}"] = {
         "verdict": "fail" if failed else "pass",
         "checked": datetime.datetime.now().isoformat(timespec="seconds"),
         "failed": failed,

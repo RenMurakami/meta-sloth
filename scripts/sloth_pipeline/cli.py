@@ -3,10 +3,17 @@
 import argparse
 import sys
 
-from .commands import build, check, deploy, gate2, list_builds, rollback
+from .commands import build, check, deploy, gate2, gate4, list_builds, rollback
 
-COMMANDS = {"build": build.run, "check": check.run, "deploy": deploy.run,
-            "gate2": gate2.run, "rollback": rollback.run, "list": list_builds.run}
+COMMANDS = {
+    "build": build.run,
+    "check": check.run,
+    "deploy": deploy.run,
+    "gate2": gate2.run,
+    "gate4": gate4.run,
+    "rollback": rollback.run,
+    "list": list_builds.run,
+}
 
 
 def parser():
@@ -28,13 +35,15 @@ def parser():
     c = sub.add_parser("check", help="run Gate 1 again on an archived build")
     c.add_argument("id", help="build ID, as 'sloth-pipeline list' shows it")
 
-    d = sub.add_parser("deploy", help="install an archived build on the board, then run Gate 2")
+    d = sub.add_parser("deploy", help="install an archived build on the board, then run Gates 2 and 4")
     d.add_argument("id", help="build ID, as 'sloth-pipeline list' shows it")
     d.add_argument("--image", choices=("prod", "dev"), default="prod",
                    help="which image to install (default: prod)")
 
     g = sub.add_parser("gate2", help="check the build that runs on the board now")
     g.add_argument("id", nargs="?", help="fail unless the board runs this build")
+
+    sub.add_parser("gate4", help="reboot the board and check it again")
 
     sub.add_parser("rollback", help="save the board's log and go back to the other slot")
 

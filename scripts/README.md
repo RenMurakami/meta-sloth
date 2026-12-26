@@ -33,8 +33,9 @@ scripts/
 
 Each build gets an ID, a board-free check (Gate 1) and its own folder in an
 archive, so any build can be found and installed again later. `deploy` installs
-a build on the board and checks it there (Gate 2). If that fails, the board
-goes back to the build it ran before. The reboot test does not exist yet.
+a build on the board and checks it there (Gate 2), then reboots once more and
+checks it again (Gate 4). If a gate fails, the board goes back to the build it
+ran before.
 
 `sloth-pipeline build` does this:
 
@@ -82,8 +83,9 @@ $S build --image prod               # only sloth-image (or --image dev)
 $S build --image prod --tegraflash  # also keep the flash bundle (release, full reflash)
 $S list                             # one line per archived build
 $S check <ID>                       # Gate 1 again on an archived build
-$S deploy <ID>                      # install its sloth-image on the board, reboot, Gate 2
+$S deploy <ID>                      # install its sloth-image on the board, Gates 2 and 4
 $S gate2                            # check the build that runs on the board now
+$S gate4                            # reboot the board and check it again
 $S rollback                         # go back to the build in the other slot
 ```
 
@@ -91,8 +93,9 @@ $S rollback                         # go back to the build in the other slot
 |---|---|
 | `build [--image both\|prod\|dev] [--tegraflash]` | Build, Gate 1, archive. `--image` defaults to `both`. `--tegraflash` also archives the tegraflash bundle (about 2.5 GB per image). |
 | `check <ID>` | Run Gate 1 again on an archived build, after Gate 1 itself changed. It rewrites `gate1-*.txt` and the Gate 1 results in `build.json`. |
-| `deploy <ID> [--image prod\|dev]` | Install an archived build on the board named by `SLOTH_BOARD`, reboot into it and run Gate 2. `--image` defaults to `prod`. See [Deploy](#deploy). |
+| `deploy <ID> [--image prod\|dev]` | Install an archived build on the board named by `SLOTH_BOARD`, reboot into it and run Gates 2 and 4. `--image` defaults to `prod`. See [Deploy](#deploy). |
 | `gate2 [ID]` | Run Gate 2 on the board named by `SLOTH_BOARD`. It installs nothing. With an ID it fails if the board runs another build. |
+| `gate4` | Reboot the board into the build it runs now and repeat the checks of Gate 2. It installs nothing and does not go back on a failure. |
 | `rollback` | Save the board's log, switch to the other slot and reboot. It installs nothing. |
 | `list` | Show every archived build: status (see [Gate 2](#gate-2)) and `.swu` size of each image, and the meta-sloth commit. Interrupted builds are listed as incomplete. |
 
@@ -108,7 +111,7 @@ All settings are environment variables. Only `SLOTH_ARCHIVE` is required, and
 | Variable | Default | Meaning |
 |---|---|---|
 | `SLOTH_ARCHIVE` | none (required) | The archive directory. |
-| `SLOTH_BOARD` | none (required by `deploy`, `gate2` and `rollback`) | The board's SSH address, `root@<board-ip>`. The SSH key must work without a password prompt. |
+| `SLOTH_BOARD` | none (required by `deploy`, `gate2`, `gate4` and `rollback`) | The board's SSH address, `root@<board-ip>`. The SSH key must work without a password prompt. |
 | `SLOTH_WORKSPACE` | the directory above `meta-sloth` | The directory holding `meta-sloth`, `docker/` and the build directory. The container sees it as `/work`. |
 | `SLOTH_KAS_CONFIG` | `meta-sloth/kas/sloth-orin-nano.yml:meta-sloth/kas/machine-nvme.yml` | The kas configuration, relative to the workspace. |
 | `SLOTH_MACHINE` | `sloth-orin-nano-nvme` | The machine of `SLOTH_KAS_CONFIG`. It is where the pipeline looks for the build outputs. |
@@ -149,6 +152,7 @@ $SLOTH_ARCHIVE/
 │   ├── gate1-prod.txt      Gate 1 report of sloth-image
 │   ├── gate1-dev.txt       Gate 1 report of sloth-image-dev
 │   ├── gate2-prod.txt      Gate 2 report, once it ran on the board (or gate2-dev.txt)
+│   ├── gate4-prod.txt      the same checks after one more reboot (or gate4-dev.txt)
 │   ├── board-log-prod.txt  the board's log before a rollback (or board-log-dev.txt)
 │   ├── sloth-image-<machine>.swu                    what the board installs
 │   ├── sloth-image-<machine>.rootfs.manifest        package list
@@ -216,9 +220,11 @@ stored on the board. It does not use hawkBit.
 3. The board reboots. `deploy` waits up to 15 minutes for a boot that passed the
    health gate. That is long enough for a bad build to fail three times and for
    UEFI to go back to the old slot, which counts as a failure.
-4. Gate 2 runs on the new build. If it fails, `deploy` saves the board's log
-   (`board-log-<kind>.txt`) in the build's archive folder and goes back to the
-   old slot, like `rollback`.
+4. Gate 2 runs on the new build.
+5. The board reboots once more, and the same checks run again (Gate 4).
+
+If Gate 2 or 4 fails, `deploy` saves the board's log (`board-log-<kind>.txt`) in
+the build's archive folder and goes back to the old slot, like `rollback`.
 
 A build that never passes the health gate goes back without `deploy`'s help. Its
 log is lost, because the board keeps the log in RAM.
@@ -238,16 +244,22 @@ that build's archive folder. `list` then shows the image as:
 | Status | Meaning |
 |---|---|
 | `checked` | Gate 1 passed; not checked on a board yet |
-| `verified` | Gate 2 passed too |
-| `rejected` | Gate 2 failed, or the board did not start the build |
+| `verified` | the last gate on the board (2 or 4) passed |
+| `rejected` | the last gate on the board failed, or the board did not start the build |
 | `failed` | the build or Gate 1 failed |
 
 To add a check, add it to `sloth-target-check.sh`.
 
+### Gate 4
+
+Gate 4 reboots the board and runs the checks of Gate 2 again. The first boot
+after an update is special: UEFI installs the firmware capsule and the rootfs is
+new. Some errors only show up in the ordinary boots after it.
+
 ### Tests
 
-The tests run Gate 1 on small fake `.swu` files, and `deploy` and Gate 2 on a
-fake board. They need no build, board or container, only Python and the
+The tests run Gate 1 on small fake `.swu` files, and the commands for the
+board on a fake board. They need no build, board or container, only Python and the
 `openssl` command.
 
 ```bash
