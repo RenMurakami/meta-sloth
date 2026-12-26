@@ -11,11 +11,11 @@ from unittest import mock
 
 import support  # noqa: F401 - makes sloth_pipeline importable
 from sloth_pipeline import board, cli
-from sloth_pipeline.commands import deploy
 
 NEW, OLD = "20261226-1000-bbbbbbb", "20261225-1732-aaaaaaa"
 GATE2_PASS = "PASS  swupdate runs: active\n=== summary: 0 FAIL\n"
 GATE2_FAIL = "FAIL  no failed units\n=== summary: 1 FAIL\n"
+LOG = "the log of the bad build\n"
 
 
 def state(build, boot, health="ok", image="sloth-image", machine="m"):
@@ -34,7 +34,7 @@ class DeployTest(unittest.TestCase):
         for p in (mock.patch.dict(os.environ, {"SLOTH_ARCHIVE": tmp.name,
                                                "SLOTH_BOARD": "root@board"}),
                   mock.patch.object(board.time, "sleep"),
-                  mock.patch.object(deploy, "BOOT_TIMEOUT", 0.2)):
+                  mock.patch.object(board, "BOOT_TIMEOUT", 0.2)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -46,8 +46,11 @@ class DeployTest(unittest.TestCase):
     def image(self):
         return json.loads((self.dir / "build.json").read_text())["images"]["prod"]
 
-    def deploy(self, states, gate2=GATE2_PASS, installed=True, build=NEW):
-        """Run deploy; states are what the board answers, in order (the last repeats)."""
+    def deploy(self, states, build=NEW, **kw):
+        return self.pipeline(["deploy", build], states, **kw)
+
+    def pipeline(self, argv, states, gate2=GATE2_PASS, installed=True, can_switch=True):
+        """Run a command; states are what the board answers, in order (the last repeats)."""
         self.calls, states = [], list(states)
 
         def try_run(address, command, stdin=b"", timeout=60):
@@ -56,6 +59,12 @@ class DeployTest(unittest.TestCase):
                 if now is None:
                     raise board.Unreachable("down")
                 return 0, now
+            if "set-active-boot-slot" in command:
+                self.calls.append("switch " + command.split("set-active-boot-slot ")[1][0])
+                return (0 if can_switch else 1), ""
+            if "journalctl" in command:
+                self.calls.append("log")
+                return 0, LOG
             self.calls.append("reboot" if "reboot" in command else "gate2")
             return 0, gate2
 
@@ -69,7 +78,7 @@ class DeployTest(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as out:
             out.reconfigure = lambda **kw: None
             try:
-                status = cli.main(["deploy", build])
+                status = cli.main(argv)
             except SystemExit as e:
                 status = e.code
         self.text = out.getvalue() + err.getvalue()
@@ -82,9 +91,32 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(self.calls, ["install", "reboot", "gate2"])
         self.assertEqual(self.image()["status"], "verified")
 
-    def test_gate2_failure(self):
-        self.assertEqual(self.deploy([state(OLD, 1), state(NEW, 2)], gate2=GATE2_FAIL), 1)
+    def test_gate2_failure_goes_back(self):
+        # Boot 1 is slot 1, boot 2 slot 0 and boot 3 slot 1 again.
+        self.assertEqual(self.deploy([state(OLD, 1), state(NEW, 2), None, state(OLD, 3)],
+                                     gate2=GATE2_FAIL), 1)
+        self.assertEqual(self.calls, ["install", "reboot", "gate2", "log", "switch 1", "reboot"])
         self.assertEqual(self.image()["status"], "rejected")
+        self.assertEqual((self.dir / "board-log-prod.txt").read_text(), LOG)
+        self.assertIn("rollback done: slot 1 runs sloth-image " + OLD, self.text)
+
+    def test_rollback_command(self):
+        self.assertEqual(self.pipeline(["rollback"], [state(NEW, 2), None, state(OLD, 3)]), 0)
+        self.assertEqual(self.calls, ["log", "switch 1", "reboot"])
+        self.assertEqual(self.image()["status"], "checked")
+
+    def test_rollback_needs_a_bootable_slot(self):
+        self.assertEqual(self.pipeline(["rollback"], [state(NEW, 2)], can_switch=False), 1)
+        self.assertEqual(self.calls, ["log", "switch 1"])
+        self.assertIn("still runs", self.text)
+
+    def test_rollback_ends_in_the_same_slot(self):
+        self.assertEqual(self.pipeline(["rollback"], [state(NEW, 2), state(NEW, 4)]), 1)
+        self.assertIn("rollback FAIL: it runs slot 0", self.text)
+
+    def test_rollback_board_never_comes_back(self):
+        self.assertEqual(self.pipeline(["rollback"], [state(NEW, 2), None]), 1)
+        self.assertIn("no healthy boot", self.text)
 
     def test_refused_file_does_not_reboot(self):
         self.assertEqual(self.deploy([state(OLD, 1)], installed=False), 1)

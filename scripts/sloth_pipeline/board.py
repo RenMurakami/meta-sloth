@@ -21,6 +21,11 @@ echo "SLOT = $(nvbootctrl -t rootfs get-current-slot)"
 if [ -e /run/sloth-health-ok ]; then echo "HEALTH = ok"; else echo "HEALTH = no"; fi
 cat /etc/buildinfo"""
 
+# From a reboot to a boot that passed the health gate.  A healthy build needs
+# about two minutes.  A build that fails the gate is started three times before
+# UEFI goes back to the other slot, and that has to fit in too.
+BOOT_TIMEOUT = 15 * 60
+
 
 class Unreachable(Exception):
     """SSH could not reach the board, or lost it."""
@@ -82,6 +87,25 @@ def install(board, swu):
         return status == 0, out.read().decode(errors="replace")
 
 
+def log(board):
+    """The log of this boot and the state of the slots, as text."""
+    return run(board, "nvbootctrl dump-slots-info; nvbootctrl -t rootfs dump-slots-info; "
+                      "systemctl --failed --no-pager; journalctl -b --no-pager",
+               timeout=120)[1]
+
+
+def switch_slot(board, slot):
+    """Make slot ("0" or "1") the one the next boot starts.  False if it cannot be.
+
+    The firmware and the rootfs slot always change together: L4TLauncher
+    takes the rootfs slot from the firmware's boot chain.
+    """
+    status, _ = run(board, "nvbootctrl -t rootfs dump-slots-info | "
+                           f"grep -q '^slot: {slot},.*status: normal' && "
+                           f"nvbootctrl set-active-boot-slot {slot}")
+    return status == 0
+
+
 def reboot(board):
     try:
         try_run(board, "systemctl --no-block reboot")
@@ -89,13 +113,13 @@ def reboot(board):
         pass  # The connection may end before ssh gets the exit status.
 
 
-def wait_for_good_boot(board, old_boot_id, timeout, poll=10):
+def wait_for_good_boot(board, old_boot_id, poll=10):
     """Wait for a new boot that has passed the health gate; return its state.
 
     A build that fails the gate reboots by itself until UEFI goes back to the
     other slot, so the state can be that of the old build.  None: timeout.
     """
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + BOOT_TIMEOUT
     last = None
     while time.monotonic() < deadline:
         try:

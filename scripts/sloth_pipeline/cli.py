@@ -3,10 +3,10 @@
 import argparse
 import sys
 
-from .commands import build, check, deploy, gate2, list_builds
+from .commands import build, check, deploy, gate2, list_builds, rollback
 
 COMMANDS = {"build": build.run, "check": check.run, "deploy": deploy.run,
-            "gate2": gate2.run, "list": list_builds.run}
+            "gate2": gate2.run, "rollback": rollback.run, "list": list_builds.run}
 
 
 def parser():
@@ -35,6 +35,8 @@ def parser():
 
     g = sub.add_parser("gate2", help="check the build that runs on the board now")
     g.add_argument("id", nargs="?", help="fail unless the board runs this build")
+
+    sub.add_parser("rollback", help="save the board's log and go back to the other slot")
 
     sub.add_parser("list", help="list archived builds")
     return p

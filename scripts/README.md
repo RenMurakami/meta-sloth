@@ -20,10 +20,10 @@ scripts/
 │   ├── kas.py              kas in the build container, build outputs
 │   ├── swu.py              reading a .swu and the rootfs inside it
 │   ├── gate1.py            Gate 1 checks
-│   ├── board.py            the board over SSH: commands, install, reboot
+│   ├── board.py            the board over SSH: commands, install, slots, reboot
 │   ├── gate2.py            Gate 2: runs sloth-target-check.sh on the board
 │   ├── archive.py          the build archive
-│   └── commands/           build.py, check.py, deploy.py, gate2.py, list_builds.py
+│   └── commands/           one file per command
 ├── tests/                  unit tests for sloth_pipeline
 ├── sloth-target-check.sh   on the board
 └── sloth-net-debug.sh      on the board
@@ -33,8 +33,8 @@ scripts/
 
 Each build gets an ID, a board-free check (Gate 1) and its own folder in an
 archive, so any build can be found and installed again later. `deploy` installs
-a build on the board and checks it there (Gate 2). The reboot test and the
-rollback after a failed Gate 2 do not exist yet.
+a build on the board and checks it there (Gate 2). If that fails, the board
+goes back to the build it ran before. The reboot test does not exist yet.
 
 `sloth-pipeline build` does this:
 
@@ -84,6 +84,7 @@ $S list                             # one line per archived build
 $S check <ID>                       # Gate 1 again on an archived build
 $S deploy <ID>                      # install its sloth-image on the board, reboot, Gate 2
 $S gate2                            # check the build that runs on the board now
+$S rollback                         # go back to the build in the other slot
 ```
 
 | Command | What it does |
@@ -92,6 +93,7 @@ $S gate2                            # check the build that runs on the board now
 | `check <ID>` | Run Gate 1 again on an archived build, after Gate 1 itself changed. It rewrites `gate1-*.txt` and the Gate 1 results in `build.json`. |
 | `deploy <ID> [--image prod\|dev]` | Install an archived build on the board named by `SLOTH_BOARD`, reboot into it and run Gate 2. `--image` defaults to `prod`. See [Deploy](#deploy). |
 | `gate2 [ID]` | Run Gate 2 on the board named by `SLOTH_BOARD`. It installs nothing. With an ID it fails if the board runs another build. |
+| `rollback` | Save the board's log, switch to the other slot and reboot. It installs nothing. |
 | `list` | Show every archived build: status (see [Gate 2](#gate-2)) and `.swu` size of each image, and the meta-sloth commit. Interrupted builds are listed as incomplete. |
 
 Exit status: 0 for success. 1 when the build or a gate failed. 2 for a
@@ -101,12 +103,12 @@ board cannot be reached.
 ### Settings
 
 All settings are environment variables. Only `SLOTH_ARCHIVE` is required, and
-`SLOTH_BOARD` for `deploy` and `gate2`.
+`SLOTH_BOARD` for the commands that use the board.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `SLOTH_ARCHIVE` | none (required) | The archive directory. |
-| `SLOTH_BOARD` | none (required by `deploy` and `gate2`) | The board's SSH address, `root@<board-ip>`. The SSH key must work without a password prompt. |
+| `SLOTH_BOARD` | none (required by `deploy`, `gate2` and `rollback`) | The board's SSH address, `root@<board-ip>`. The SSH key must work without a password prompt. |
 | `SLOTH_WORKSPACE` | the directory above `meta-sloth` | The directory holding `meta-sloth`, `docker/` and the build directory. The container sees it as `/work`. |
 | `SLOTH_KAS_CONFIG` | `meta-sloth/kas/sloth-orin-nano.yml:meta-sloth/kas/machine-nvme.yml` | The kas configuration, relative to the workspace. |
 | `SLOTH_MACHINE` | `sloth-orin-nano-nvme` | The machine of `SLOTH_KAS_CONFIG`. It is where the pipeline looks for the build outputs. |
@@ -147,6 +149,7 @@ $SLOTH_ARCHIVE/
 │   ├── gate1-prod.txt      Gate 1 report of sloth-image
 │   ├── gate1-dev.txt       Gate 1 report of sloth-image-dev
 │   ├── gate2-prod.txt      Gate 2 report, once it ran on the board (or gate2-dev.txt)
+│   ├── board-log-prod.txt  the board's log before a rollback (or board-log-dev.txt)
 │   ├── sloth-image-<machine>.swu                    what the board installs
 │   ├── sloth-image-<machine>.rootfs.manifest        package list
 │   ├── sloth-image-<machine>.rootfs.spdx.json       SBOM
@@ -213,7 +216,12 @@ stored on the board. It does not use hawkBit.
 3. The board reboots. `deploy` waits up to 15 minutes for a boot that passed the
    health gate. That is long enough for a bad build to fail three times and for
    UEFI to go back to the old slot, which counts as a failure.
-4. Gate 2 runs on the new build.
+4. Gate 2 runs on the new build. If it fails, `deploy` saves the board's log
+   (`board-log-<kind>.txt`) in the build's archive folder and goes back to the
+   old slot, like `rollback`.
+
+A build that never passes the health gate goes back without `deploy`'s help. Its
+log is lost, because the board keeps the log in RAM.
 
 The board reboots without asking, so do not deploy while somebody uses it.
 

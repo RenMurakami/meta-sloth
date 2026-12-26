@@ -306,6 +306,10 @@ Without the second one, `sloth-image` has no root password (keys only) and
 
 ### OTA update
 
+For a build made with `scripts/sloth-pipeline`, `sloth-pipeline deploy <ID>`
+does all of this and checks the result ([scripts/README.md](scripts/README.md#deploy)).
+By hand:
+
 ```bash
 # build: rootfs + bootloader capsule + L4TLauncher + Lua postinst in one .swu
 kas shell meta-sloth/kas/sloth-orin-nano.yml -c "bitbake sloth-image-dev-swupdate"   # or sloth-image-swupdate

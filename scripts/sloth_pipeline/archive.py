@@ -8,6 +8,8 @@ build.json in it is the record of the build; its "format" is ARCHIVE_FORMAT.
 import json
 import os
 
+from .config import IMAGES
+
 # Bump when build.json changes in a way older readers would misread.
 ARCHIVE_FORMAT = 1
 
@@ -53,6 +55,16 @@ def new_build_id(archive, started, meta_sloth_short, dirty):
         build_id = f"{base_id}.{n}"
         n += 1
     return build_id
+
+
+def save_board_log(archive, build_id, image, text):
+    """Write board-log-<kind>.txt of a build; None if it is not archived."""
+    kind = next((k for k, name in IMAGES.items() if name == image), None)
+    if kind is None or not (archive / build_id / "build.json").is_file():
+        return None
+    path = archive / build_id / f"board-log-{kind}.txt"
+    path.write_text(text)
+    return path
 
 
 def stage_dir(archive, build_id):

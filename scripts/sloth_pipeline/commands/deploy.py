@@ -1,7 +1,7 @@
 """sloth-pipeline deploy <ID>: install an archived build and run Gate 2 on it.
 
 The .swu goes into the slot that is not running, so the build that runs now
-stays on the board as the fallback.
+stays on the board as the fallback.  If Gate 2 fails, the board goes back to it.
 """
 
 import json
@@ -9,11 +9,7 @@ import json
 from .. import board, gate2
 from ..common import die
 from ..config import IMAGES, Config
-
-# From the reboot to a boot that passed the health gate.  A healthy build
-# needs about two minutes.  A build that fails the gate is started three times
-# before UEFI goes back to the other slot, and that has to fit in too.
-BOOT_TIMEOUT = 15 * 60
+from .rollback import go_back
 
 
 def run(args):
@@ -36,14 +32,18 @@ def run(args):
 
     print("  installed; rebooting")
     board.reboot(address)
-    after = board.wait_for_good_boot(address, before["BOOT_ID"], BOOT_TIMEOUT)
+    after = board.wait_for_good_boot(address, before["BOOT_ID"])
     problem = _boot_problem(after, args.id, image)
     if problem:
         gate2.record(cfg.archive / args.id, image, problem + "\n", [problem])
         print(f"\nsloth-pipeline: {args.id}: deploy FAIL: {problem}")
         return 1
     print(f"  slot {after['SLOT']} runs it and passed the health gate\n")
-    return 0 if gate2.check(address, cfg.archive, args.id, image) else 1
+    if gate2.check(address, cfg.archive, args.id, image):
+        return 0
+    print()
+    go_back(address, cfg.archive, after)
+    return 1
 
 
 def _archived_swu(build_dir, build_id, kind):
@@ -77,7 +77,7 @@ def _check_board(now, build_id, image, machine):
 def _boot_problem(after, build_id, image):
     """Why the new build does not run, or None if it does."""
     if after is None:
-        return f"no healthy boot within {BOOT_TIMEOUT // 60} minutes"
+        return f"no healthy boot within {board.BOOT_TIMEOUT // 60} minutes"
     if after.get("SLOTH_BUILD_ID") != build_id or after.get("IMAGE_BASENAME") != image:
         return (f"the board runs {after.get('SLOTH_BUILD_ID')} ({after.get('IMAGE_BASENAME')}) "
                 "after the reboot, not the new build")
