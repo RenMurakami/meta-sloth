@@ -253,5 +253,5 @@ tegraflash_custom_pre:append() {
         cp -L "${SLOTH_RESCUE_BOOTIMG}" ./sloth-rescue.img
     fi
 }
-do_image_tegraflash[depends] += "${@'%s:do_image_complete' % d.getVar('SLOTH_RESCUE_IMAGE') if d.getVar('SLOTH_RESCUE_IMAGE') else ''}"
-do_image_tegraflash[vardeps] += "SLOTH_RESCUE_IMAGE TEGRA_RECOVERY_KERNEL_PART_SIZE"
+do_image_tegraflash_tar[depends] += "${@'%s:do_image_complete' % d.getVar('SLOTH_RESCUE_IMAGE') if d.getVar('SLOTH_RESCUE_IMAGE') else ''}"
+do_image_tegraflash_tar[vardeps] += "SLOTH_RESCUE_IMAGE TEGRA_RECOVERY_KERNEL_PART_SIZE"
