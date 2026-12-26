@@ -35,8 +35,11 @@ def run_kas(cfg, build_id, targets, log_path):
            f"SLOTH_SSH_AUTHORIZED_KEYS={cfg.in_container(cfg.keys)}",
            f"SLOTH_ROOT_PASSWORD_HASH_FILE={cfg.in_container(cfg.pwhash)}",
            f"SLOTH_SWUPDATE_KEY={cfg.in_container(cfg.sign_key)}",
-           f"SLOTH_SWUPDATE_PUBKEY={cfg.in_container(cfg.sign_pubkey)}",
-           "kas", "build", cfg.kas_config]
+           f"SLOTH_SWUPDATE_PUBKEY={cfg.in_container(cfg.sign_pubkey)}"]
+    if cfg.kas_work_dir:
+        cfg.kas_work_dir.mkdir(parents=True, exist_ok=True)
+        cmd.append(f"KAS_WORK_DIR={cfg.in_container(cfg.kas_work_dir)}")
+    cmd += ["kas", "build", cfg.kas_config]
     for t in targets:
         cmd += ["--target", t]
     env = dict(os.environ, YOCTO_WORK=str(cfg.ws), YOCTO_IMAGE=cfg.docker_image)

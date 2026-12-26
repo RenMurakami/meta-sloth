@@ -45,6 +45,10 @@ class Config:
         self.kas_config = os.environ.get("SLOTH_KAS_CONFIG", DEFAULT_KAS_CONFIG)
         self.build_dir = self.inside_ws(os.environ.get("SLOTH_KAS_BUILD_DIR", DEFAULT_BUILD_DIR),
                                         "SLOTH_KAS_BUILD_DIR")
+        # Only for a kas configuration that clones the layers: where to put them.
+        kas_work_dir = os.environ.get("SLOTH_KAS_WORK_DIR")
+        self.kas_work_dir = (self.inside_ws(kas_work_dir, "SLOTH_KAS_WORK_DIR")
+                             if kas_work_dir else None)
         self.deploy = self.build_dir / "tmp" / "deploy" / "images" / self.machine
         self.keys = self.inside_ws(os.environ.get("SLOTH_SSH_AUTHORIZED_KEYS", DEFAULT_KEYS),
                                    "SLOTH_SSH_AUTHORIZED_KEYS")

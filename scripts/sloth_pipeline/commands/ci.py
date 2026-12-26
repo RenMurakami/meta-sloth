@@ -1,0 +1,104 @@
+"""sloth-pipeline ci [COMMIT]: build what was pushed, apart from the work in progress.
+
+COMMIT is a commit or a branch of the workspace repository on GitHub.  It is
+checked out in its own directory ($SLOTH_CI_DIR), with the meta-sloth commit it
+records and every other layer at its pinned commit.  The `sloth-pipeline build`
+of that commit then builds there and puts the result into the usual archive.
+"""
+
+import fcntl
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from .. import config
+from ..common import die
+from ..repos import git
+
+# Clones the layers itself, so nothing comes from the workspace of the user.
+KAS_CONFIG = "meta-sloth/kas/sloth-orin-nano-fetch.yml:meta-sloth/kas/machine-nvme.yml"
+
+
+def run(args):
+    cfg = config.Config()
+    ci_dir = Path(os.environ.get("SLOTH_CI_DIR", Path.home() / "sloth-ci")).resolve()
+    if ci_dir == cfg.ws or cfg.ws in ci_dir.parents:
+        die(f"SLOTH_CI_DIR = {ci_dir} is inside the workspace {cfg.ws}")
+
+    ci_dir.parent.mkdir(parents=True, exist_ok=True)
+    cfg.build_dir.mkdir(parents=True, exist_ok=True)
+    # One CI run at a time, and not next to a build in the workspace: two
+    # builds at once need more memory than the PC has.
+    locks = [_wait_for(ci_dir.with_name(ci_dir.name + ".lock"), "another CI run"),  # noqa: F841
+             _wait_for(cfg.build_dir / ".sloth-pipeline.lock", "the build in the workspace")]
+
+    commit = _checkout(cfg.ws, ci_dir, args.commit)
+    meta_sloth = git(ci_dir / "meta-sloth", "rev-parse", "--short=7", "HEAD")
+    print(f"sloth-pipeline: CI of workspace {commit[:7]}, meta-sloth {meta_sloth}"
+          f"  (in {ci_dir})")
+    _copy_secrets(cfg, ci_dir)
+
+    # Settings for the workspace must not reach the build in ci_dir.
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("SLOTH_") or k == "SLOTH_ARCHIVE"}
+    env.update(SLOTH_WORKSPACE=str(ci_dir), SLOTH_KAS_CONFIG=KAS_CONFIG,
+               SLOTH_KAS_WORK_DIR="kas-fetch")
+    return subprocess.run([sys.executable, str(ci_dir / "meta-sloth/scripts/sloth-pipeline"),
+                           "build"], env=env).returncode
+
+
+def _wait_for(path, what):
+    """Hold a lock file until the process ends; wait while somebody else has it."""
+    lock = open(path, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print(f"sloth-pipeline: waiting for {what} to finish ...")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
+def _checkout(ws, ci_dir, wanted):
+    """Check the wanted commit out in ci_dir, from GitHub; return its full hash."""
+    if not wanted:
+        wanted = git(ws, "symbolic-ref", "--short", "HEAD")
+        if not wanted:
+            die("the workspace is on no branch; name a commit: sloth-pipeline ci <commit>")
+    if not (ci_dir / ".git").exists():
+        url = git(ws, "remote", "get-url", "origin")
+        if not url:
+            die(f"{ws} has no remote 'origin'")
+        _git("clone", "--quiet", "--no-checkout", url, str(ci_dir))
+    _git("-C", str(ci_dir), "fetch", "--quiet", "--prune", "origin")
+    commit = (git(ci_dir, "rev-parse", "--verify", "--quiet", f"origin/{wanted}^{{commit}}")
+              or git(ci_dir, "rev-parse", "--verify", "--quiet", f"{wanted}^{{commit}}"))
+    if not commit:
+        die(f"{wanted} is not on GitHub.  Push the workspace first")
+    _git("-C", str(ci_dir), "checkout", "--quiet", "--force", "--detach", commit)
+    _git("-C", str(ci_dir), "submodule", "--quiet", "sync")
+    _git("-C", str(ci_dir), "submodule", "--quiet", "update", "--init", "--force",
+         problem="Is the meta-sloth commit it records pushed?")
+    return commit
+
+
+def _git(*args, problem=""):
+    """Run git; stop with its message if it fails.  Never ask for a password."""
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    if subprocess.run(["git", *args], env=env, stdin=subprocess.DEVNULL).returncode:
+        die(f"git {next(a for a in args if a in ('clone', 'fetch', 'checkout', 'submodule'))} "
+            f"failed.  {problem}".rstrip())
+
+
+def _copy_secrets(cfg, ci_dir):
+    """The files Git does not have.  Copied each time, so a new key is never missed."""
+    for src, name in ((cfg.keys, config.DEFAULT_KEYS), (cfg.pwhash, config.DEFAULT_PWHASH),
+                      (cfg.sign_key, config.DEFAULT_SIGN_KEY),
+                      (cfg.sign_pubkey, config.DEFAULT_SIGN_PUBKEY)):
+        if not src.is_file():
+            die(f"{src} not found; see meta-sloth/README.md, 'Secrets for a build'")
+        dst = ci_dir / name
+        dst.touch(mode=0o600)
+        dst.chmod(0o600)
+        shutil.copyfile(src, dst)

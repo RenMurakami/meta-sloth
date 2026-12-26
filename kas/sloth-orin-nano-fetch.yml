@@ -7,8 +7,8 @@
 # yocto-jetson-buildenv/docs/layer-pins-wrynose.md - the same tree
 # sloth-orin-nano.yml uses through a local checkout.
 #
-# Give kas its own work directory so the clones do not land next to an
-# existing tegra-demo-distro checkout:
+# Give kas its own work directory next to meta-sloth, so the clones do not land
+# beside an existing tegra-demo-distro checkout:
 #
 #   cd /work
 #   KAS_WORK_DIR=/work/kas-fetch \
@@ -21,7 +21,8 @@
 header:
   version: 14
   includes:
-    - kas/include/sloth-common.yml
+    - repo: meta-sloth
+      file: kas/include/sloth-common.yml
 
 repos:
   # oe-init-build-env lives in openembedded-core and finds bitbake as its
@@ -82,5 +83,8 @@ repos:
       layers/meta-demo-ci:
       layers/meta-tegrademo:
 
-  # The repo this file lives in.
+  # The repo this file lives in, next to KAS_WORK_DIR.  Without a path, kas
+  # takes the outermost repository, which is wrong when meta-sloth is a
+  # submodule of the workspace.
   meta-sloth:
+    path: ../meta-sloth

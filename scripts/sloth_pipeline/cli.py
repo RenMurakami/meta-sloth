@@ -3,11 +3,12 @@
 import argparse
 import sys
 
-from .commands import build, check, deploy, gate2, gate4, list_builds, rollback
+from .commands import build, check, ci, deploy, gate2, gate4, list_builds, rollback
 
 COMMANDS = {
     "build": build.run,
     "check": check.run,
+    "ci": ci.run,
     "deploy": deploy.run,
     "gate2": gate2.run,
     "gate4": gate4.run,
@@ -31,6 +32,10 @@ def parser():
     b.add_argument("--tegraflash", action="store_true",
                    help="also archive the tegraflash bundle (2.5 GB per image), "
                         "for a release or a full reflash")
+
+    i = sub.add_parser("ci", help="build a commit that is on GitHub, in a directory of its own")
+    i.add_argument("commit", nargs="?",
+                   help="commit or branch of the workspace (default: the current branch)")
 
     c = sub.add_parser("check", help="run Gate 1 again on an archived build")
     c.add_argument("id", help="build ID, as 'sloth-pipeline list' shows it")
