@@ -1,0 +1,32 @@
+#!/bin/sh
+# Talk to hawkBit as this board (the DDI API that SWUpdate also uses).
+#
+#   sloth-hawkbit action                        print the ID of the open update, if any
+#   sloth-hawkbit report <ID> success|failure   close that update
+#
+# Fails if hawkBit does not answer.
+CFG="${CFG:-/data/hawkbit}"
+
+[ -s "$CFG/url" ] && [ -s "$CFG/id" ] && [ -s "$CFG/token" ] || exit 1
+base="$(cat "$CFG/url")/DEFAULT/controller/v1/$(cat "$CFG/id")"
+
+# The token goes in through stdin: in the arguments, ps would show it.
+request() {
+    printf 'header = "Authorization: TargetToken %s"\n' "$(cat "$CFG/token")" |
+        curl -K - --fail --silent --show-error --max-time 20 "$@"
+}
+
+case "$1" in
+    action)
+        answer=$(request "$base") || exit 1
+        echo "$answer" | sed -n 's,.*/deploymentBase/\([0-9][0-9]*\).*,\1,p'
+        ;;
+    report)
+        request -o /dev/null -H "Content-Type: application/json" \
+            -d "{\"status\":{\"execution\":\"closed\",\"result\":{\"finished\":\"$3\"},\"details\":[\"Reported after the restart\"]}}" \
+            "$base/deploymentBase/$2/feedback"
+        ;;
+    *)
+        exit 2
+        ;;
+esac

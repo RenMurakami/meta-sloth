@@ -6,4 +6,5 @@
 # This boot is good: let SWUpdate talk to hawkBit (50-sloth-hawkbit).
 touch /run/sloth-health-ok
 systemctl --no-block restart swupdate.service
+systemctl --no-block start sloth-ota-report.service
 exit 0

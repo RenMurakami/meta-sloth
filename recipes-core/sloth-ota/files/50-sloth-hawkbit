@@ -1,10 +1,14 @@
 # Sourced by swupdate.sh.  Poll hawkBit, but only after sloth-health has
-# passed on this boot.  Address, ID and token are per board: /data/hawkbit.
+# passed on this boot, and not while an installed update waits for the next
+# power-on or for its report (installed-slot): hawkBit still shows that update
+# as open, so SWUpdate would download it again.
+# Address, ID and token are per board: /data/hawkbit.
 # -l 4, not -v: with -v, curl logs the token.
 SWUPDATE_ARGS="-l 4 -p /usr/sbin/sloth-ota-installed"
 
 cfg=/data/hawkbit
-if [ -e /run/sloth-health-ok ] && [ -s $cfg/url ] && [ -s $cfg/id ] && [ -s $cfg/token ]; then
+if [ -e /run/sloth-health-ok ] && [ ! -e /data/ota/installed-slot ] &&
+   [ -s $cfg/url ] && [ -s $cfg/id ] && [ -s $cfg/token ]; then
     # In the config file, not in the arguments: ps would show the token.
     chmod 600 /run/swupdate/swupdate.cfg
     cat >> /run/swupdate/swupdate.cfg <<END
@@ -17,9 +21,5 @@ suricatta :
 };
 END
 
-    # Report the last update once.  A second -c 2 could close an update that
-    # has not been installed yet.
-    report=$(/usr/sbin/sloth-ota-report)
-    [ -z "$report" ] || rm -f /data/ota/installed-slot
-    SWUPDATE_SURICATTA_ARGS="-t DEFAULT${report:+ $report}"
+    SWUPDATE_SURICATTA_ARGS="-t DEFAULT"
 fi

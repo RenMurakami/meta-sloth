@@ -1,18 +1,24 @@
 #!/bin/sh
-# Print the suricatta -c option for the last update, or nothing.
-MEMO="${1:-/data/ota/installed-slot}"
+# Run by sloth-ota-report.service after a good boot: tell hawkBit how the last
+# update ended.  Without a connection it fails, and systemd runs it again.
+MEMO="${MEMO:-/data/ota/installed-slot}"
 
 # No memo: nothing was installed, so there is nothing to report.
 [ -f "$MEMO" ] || exit 0
+read -r slot id < "$MEMO"
 
-expected=$(cat "$MEMO")
-current=$(nvbootctrl get-current-slot)
+current=$(nvbootctrl get-current-slot) || exit 1
+open=$(sloth-hawkbit action) || exit 1
 
-# Slot unknown: report nothing rather than a wrong result.
-[ -n "$current" ] || exit 1
-
-if [ "$current" = "$expected" ]; then
-    echo "-c 2"
-else
-    echo "-c 3"
+# Report only the update in the memo.  If hawkBit has another one open by now,
+# the old one was closed or cancelled there.  (Memos without an ID come from
+# builds before 2026-12-26.)
+if [ -n "$open" ] && [ "${id:-$open}" = "$open" ]; then
+    if [ "$current" = "$slot" ]; then result=success; else result=failure; fi
+    sloth-hawkbit report "$open" "$result" || exit 1
+    echo "reported update $open: $result"
 fi
+
+# From now on the board takes updates again.
+rm "$MEMO"
+systemctl --no-block restart swupdate.service

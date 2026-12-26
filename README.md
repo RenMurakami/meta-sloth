@@ -381,8 +381,13 @@ Known open items:
   (`recipes-bsp/sloth-overlays`) does not exist yet. The hooks are commented out
   in `sloth-orin-nano-common.inc`.
 - OTA: a board that has our public key only installs `.swu` files signed with
-  our key. An update from hawkBit reboots the board at once; there is no
-  "not while the application is in use" yet.
+  our key. An update from hawkBit is written in the background and starts at
+  the next power-on; the board never reboots for it, so it cannot interrupt a
+  drive. That first start takes a few minutes longer, because the boot loader
+  updates itself. The result reaches hawkBit when the network is there, if
+  need be on a later drive; until then the board takes no other update. An
+  interrupted download starts again from the beginning (about 1 GB). Nothing in
+  the boot waits for Wi-Fi or Tailscale.
 - Automatic rollback works on hardware: `sloth-health` runs before
   `nvbootctrl verify`, and after three failed boots the other slot starts
   (2026-12-25). A boot that stops in emergency mode is not covered, because

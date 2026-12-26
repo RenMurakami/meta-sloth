@@ -178,6 +178,7 @@ check "running slot is good" sh -c '
     slot=$(nvbootctrl -t rootfs get-current-slot)
     nvbootctrl -t rootfs dump-slots-info | grep "^slot: $slot,.*retry_count: 3,.*status: normal"'
 check "swupdate runs" systemctl is-active swupdate.service
+[ ! -e /data/ota/installed-slot ] || info "an update from hawkBit waits for the next power-on, or for its report"
 # Images built before signing lack this setting and accept unsigned .swu files.
 check "update public key installed" sh -c '
     key=$(sed -n "s/.*public-key-file = \"\(.*\)\";/\1/p" /etc/swupdate.cfg)

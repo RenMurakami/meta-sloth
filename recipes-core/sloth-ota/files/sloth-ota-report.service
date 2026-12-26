@@ -1,0 +1,10 @@
+[Unit]
+Description=Report the last update to hawkBit
+# Keep trying for as long as the board is on: the network may come late.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/sbin/sloth-ota-report
+Restart=on-failure
+RestartSec=30

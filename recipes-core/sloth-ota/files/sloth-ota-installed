@@ -1,7 +1,7 @@
 #!/bin/sh
-# Run by SWUpdate (-p) after a successful update from hawkBit: note the slot
-# it wrote, then reboot into it.
-MEMO="${1:-/data/ota/installed-slot}"
+# Run by SWUpdate (-p) after a successful update from hawkBit.  It does not
+# reboot: the board may be driving.  The new slot starts at the next power-on.
+MEMO="${MEMO:-/data/ota/installed-slot}"
 
 # The update always goes to the slot that is not running.
 case "$(nvbootctrl get-current-slot)" in
@@ -10,10 +10,10 @@ case "$(nvbootctrl get-current-slot)" in
     *) exit 1 ;;
 esac
 
-# No memo, no reboot: an update that is never reported gets installed again.
-echo "$target" > "$MEMO" || exit 1
+# The memo: the slot, and which hawkBit update it was.  While it exists, the
+# board takes no other update (50-sloth-hawkbit); sloth-ota-report removes it.
+echo "$target $(sloth-hawkbit action)" > "$MEMO" || exit 1
+# The power can be cut at any time from here on.
 sync
 
-# Stay off hawkBit until the new slot has booted.
-rm -f /run/sloth-health-ok
-systemctl --no-block reboot
+systemctl --no-block restart swupdate.service
