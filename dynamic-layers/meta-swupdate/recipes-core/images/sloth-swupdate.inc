@@ -11,8 +11,11 @@
 # signing: the capsule and the ESP archive have a sha256 too (a board that
 # checks signatures refuses a file without one), and the ESP entry is written
 # out, because $swupdate_get_sha256 is not expanded inside OE4T's
-# OPTIONAL_ESP_UPDATE.
+# OPTIONAL_ESP_UPDATE.  One change for power cuts: the ESP archive goes to
+# /run, and sloth-esp-install.sh touches the ESP only if L4TLauncher changed.
 require dynamic-layers/meta-swupdate/recipes-demo/images/swupdate-image-tegra-common.inc
+
+SRC_URI += "file://sloth-esp-install.sh"
 
 # Where sw-description finds APP and APP_b.  The default, by-partlabel, can
 # resolve to the APP partition of the JetPack disk - an update from slot B

@@ -389,15 +389,25 @@ Known open items:
   interrupted download starts again from the beginning (about 1 GB). Nothing in
   the boot waits for Wi-Fi or Tailscale.
 - Automatic rollback works on hardware: `sloth-health` runs before
-  `nvbootctrl verify`, and after three failed boots the other slot starts
-  (2026-12-25). A boot that stops in emergency mode is not covered, because
-  the check itself does not run there.
+  `nvbootctrl verify`, and after three failed boots the other slot starts and
+  reports the failure to hawkBit (2026-12-25). `nvbootctrl -t rootfs
+  dump-slots-info` shows the slot marked unbootable; without `-t rootfs` it
+  shows the boot loader's own slots, which stay normal. A boot that stops in
+  emergency mode is not covered, because the check itself does not run there.
 - Rescue system: tested on hardware (2026-12-25). With both slots marked
   unbootable the board starts it by itself, and `sloth-repair install` brought
   a slot back. Boards flashed before that date still hold the old rescue image
   without `sloth-repair` until `recovery` is rewritten (see above).
-- The ESP is a single copy that the OTA rewrites in place. The rescue system
-  depends on it too, because L4TLauncher lives there. `esp_alt` exists but is
-  not used.
+- The ESP exists once, and L4TLauncher on it is needed by both slots and by the
+  rescue system. An OTA therefore leaves it alone while it is unchanged, that is
+  as long as the BSP version stays the same
+  ([`sloth-esp-install.sh`](dynamic-layers/meta-swupdate/recipes-core/images/files/sloth-esp-install.sh)).
+  When it does change, the new file is written next to the old one and then
+  renamed, which leaves a very short moment in which a power cut could hurt.
+  `esp_alt` exists but is not used.
+- Power cut while the boot loader updates itself (the first start after an OTA):
+  edk2-nvidia writes only the boot chain that is not running and marks it good
+  at the very end, so the board should start the old slot and report the update
+  as failed. This has been read in the source but not tested on the board.
 - The root password lives on the rootfs, so an OTA update resets it to the
   hash in `SLOTH_ROOT_PASSWORD_HASH_FILE`.
