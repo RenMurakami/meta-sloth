@@ -4,8 +4,10 @@ COMMIT is a commit or a branch of the workspace repository on GitHub.  It is
 checked out in its own directory ($SLOTH_CI_DIR), with the meta-sloth commit it
 records and every other layer at its pinned commit.  The `sloth-pipeline build`
 of that commit then builds there and puts the result into the usual archive.
+The logs, without private values, go to GitHub Actions (github.py).
 """
 
+import datetime
 import fcntl
 import os
 import shutil
@@ -13,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .. import config
+from .. import archive, config, github, redact
 from ..common import die
 from ..repos import git
 
@@ -26,6 +28,7 @@ def run(args):
     ci_dir = Path(os.environ.get("SLOTH_CI_DIR", Path.home() / "sloth-ci")).resolve()
     if ci_dir == cfg.ws or cfg.ws in ci_dir.parents:
         die(f"SLOTH_CI_DIR = {ci_dir} is inside the workspace {cfg.ws}")
+    wanted = args.commit or _current_branch(cfg.ws)
 
     ci_dir.parent.mkdir(parents=True, exist_ok=True)
     cfg.build_dir.mkdir(parents=True, exist_ok=True)
@@ -34,7 +37,7 @@ def run(args):
     locks = [_wait_for(ci_dir.with_name(ci_dir.name + ".lock"), "another CI run"),  # noqa: F841
              _wait_for(cfg.build_dir / ".sloth-pipeline.lock", "the build in the workspace")]
 
-    commit = _checkout(cfg.ws, ci_dir, args.commit)
+    commit = _checkout(cfg.ws, ci_dir, wanted)
     meta_sloth = git(ci_dir / "meta-sloth", "rev-parse", "--short=7", "HEAD")
     print(f"sloth-pipeline: CI of workspace {commit[:7]}, meta-sloth {meta_sloth}"
           f"  (in {ci_dir})")
@@ -45,8 +48,74 @@ def run(args):
            if not k.startswith("SLOTH_") or k == "SLOTH_ARCHIVE"}
     env.update(SLOTH_WORKSPACE=str(ci_dir), SLOTH_KAS_CONFIG=KAS_CONFIG,
                SLOTH_KAS_WORK_DIR="kas-fetch")
-    return subprocess.run([sys.executable, str(ci_dir / "meta-sloth/scripts/sloth-pipeline"),
-                           "build"], env=env).returncode
+    started = datetime.datetime.now().isoformat(timespec="seconds")
+    status, output = _build(ci_dir, env)
+    if status == 130:  # stopped with Ctrl-C: no result to show
+        return status
+    _report(cfg, commit, started, status, output)
+    return status
+
+
+def _current_branch(ws):
+    """The branch of the workspace; stop if GitHub does not have all of its work."""
+    branch = git(ws, "symbolic-ref", "--short", "HEAD")
+    if not branch:
+        die("the workspace is on no branch; name a commit: sloth-pipeline ci <commit>")
+    missing = []
+    changed = git(ws, "status", "--porcelain", "--untracked-files=no")
+    if changed:
+        names = [line.split(maxsplit=1)[1] for line in changed.splitlines()]
+        missing.append(f"changes in {', '.join(names)} (not committed)")
+    ahead = git(ws, "rev-list", "--count", f"origin/{branch}..HEAD")
+    if ahead and ahead != "0":
+        missing.append(f"{ahead} commit(s) (not pushed)")
+    if missing:
+        die(f"GitHub does not have this yet: {'; '.join(missing)}.\n"
+            f"  CI builds only what is pushed.  Commit and push the workspace first, or\n"
+            f"  build what GitHub has now:  sloth-pipeline ci {branch}")
+    return branch
+
+
+def _build(ci_dir, env):
+    """Run the build and show its output; return (exit status, output)."""
+    proc = subprocess.Popen(
+        [sys.executable, str(ci_dir / "meta-sloth/scripts/sloth-pipeline"), "build"], env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    output = []
+    try:
+        _show(proc.stdout, output)
+        return proc.wait(), "".join(output)
+    except KeyboardInterrupt:
+        # The build got the Ctrl-C too; let it stop the container.
+        _show(proc.stdout, output)
+        proc.wait()
+        return 130, ""
+
+
+def _show(stream, output):
+    for line in stream:
+        sys.stdout.write(line)
+        sys.stdout.flush()
+        output.append(line)
+
+
+def _report(cfg, commit, started, status, output):
+    """Send the result to GitHub.  A problem here does not change the result."""
+    record = next((b for b in reversed(archive.load_builds(cfg.archive))
+                   if b["started"] >= started
+                   and b["repos"].get("workspace", {}).get("commit") == commit), None)
+    if record:
+        name = record["id"]
+        parts = github.parts_of(record, cfg.archive / name)
+    else:  # it stopped before it had an ID
+        name = f"workspace {commit[:7]}"
+        parts = {"build": (status == 0, output)}
+    url = git(cfg.ws, "remote", "get-url", "origin")
+    if github.send(url, name, commit, parts, redact.private_values(cfg)):
+        print(f"sloth-pipeline: result on GitHub: {github.actions_page(url)}")
+    else:
+        print("sloth-pipeline: the result was not sent to GitHub (see the message of git above)."
+              + (f"\n  Send it later:  sloth-pipeline report {name}" if record else ""))
 
 
 def _wait_for(path, what):
@@ -62,10 +131,6 @@ def _wait_for(path, what):
 
 def _checkout(ws, ci_dir, wanted):
     """Check the wanted commit out in ci_dir, from GitHub; return its full hash."""
-    if not wanted:
-        wanted = git(ws, "symbolic-ref", "--short", "HEAD")
-        if not wanted:
-            die("the workspace is on no branch; name a commit: sloth-pipeline ci <commit>")
     if not (ci_dir / ".git").exists():
         url = git(ws, "remote", "get-url", "origin")
         if not url:

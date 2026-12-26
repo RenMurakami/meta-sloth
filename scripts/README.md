@@ -22,6 +22,8 @@ scripts/
 │   ├── gate1.py            Gate 1 checks
 │   ├── board.py            the board over SSH: commands, install, slots, reboot
 │   ├── gate2.py            Gate 2: runs sloth-target-check.sh on the board
+│   ├── github.py           sends a result to GitHub Actions
+│   ├── ci-log/             the workflow that shows it there
 │   ├── redact.py           hides private values in logs that leave this PC
 │   ├── archive.py          the build archive
 │   └── commands/           one file per command
@@ -82,7 +84,8 @@ S=~/yocto/meta-sloth/scripts/sloth-pipeline
 $S build                            # sloth-image and sloth-image-dev
 $S build --image prod               # only sloth-image (or --image dev)
 $S build --image prod --tegraflash  # also keep the flash bundle (release, full reflash)
-$S ci                               # build what is on GitHub, apart from your work
+$S ci                               # build what is on GitHub, show the result there
+$S report <ID>                      # send the result of a CI build to GitHub again
 $S list                             # one line per archived build
 $S check <ID>                       # Gate 1 again on an archived build
 $S deploy <ID>                      # install its sloth-image on the board, Gates 2 and 4
@@ -94,7 +97,8 @@ $S rollback                         # go back to the build in the other slot
 | Command | What it does |
 |---|---|
 | `build [--image both\|prod\|dev] [--tegraflash]` | Build, Gate 1, archive. `--image` defaults to `both`. `--tegraflash` also archives the tegraflash bundle (about 2.5 GB per image). |
-| `ci [commit]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there. Default: the pushed state of the current branch. See [CI](#ci). |
+| `ci [commit]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there, then show the result on GitHub Actions. Default: the current branch, which must be pushed. See [CI](#ci). |
+| `report <ID> [--preview DIR]` | Send the result of an archived build to GitHub Actions again. With `--preview` it sends nothing and writes the files into `DIR`. |
 | `check <ID>` | Run Gate 1 again on an archived build, after Gate 1 itself changed. It rewrites `gate1-*.txt` and the Gate 1 results in `build.json`. |
 | `deploy <ID> [--image prod\|dev]` | Install an archived build on the board named by `SLOTH_BOARD`, reboot into it and run Gates 2 and 4. `--image` defaults to `prod`. See [Deploy](#deploy). |
 | `gate2 [ID]` | Run Gate 2 on the board named by `SLOTH_BOARD`. It installs nothing. With an ID it fails if the board runs another build. |
@@ -134,8 +138,8 @@ container can see.
 ### CI
 
 `sloth-pipeline ci` builds what is on GitHub, not what is in your workspace.
-Uncommitted files and commits you forgot to push are not in the build, so it
-fails when something is missing.
+Without an argument it stops if the workspace has changes that are not pushed.
+With a branch or commit (`ci dev`) it builds what GitHub has.
 
 1. It checks the commit out in `SLOTH_CI_DIR`, with the meta-sloth commit it
    records. The other layers are cloned at the commits pinned in
@@ -144,9 +148,22 @@ fails when something is missing.
    are not on GitHub.
 3. It runs `sloth-pipeline build` of that commit. The build goes into the same
    archive as your own builds.
+4. It sends the result to GitHub: the build log and the Gate 1 reports. They
+   appear on the **Actions** page as a run of the workflow `ci`, one step per
+   part. The commit that was built gets a check mark or a cross.
 
 Only one build runs at a time; a second one waits. The directory needs about
 45 GB. You can delete it when no CI run is active; the next run makes it again.
+
+Everyone can read the result. User and host names, addresses, password hashes,
+keys and tokens are replaced first (`<user>`, `<ip>`, ...). If a log still holds
+such a value after that, a note is sent in its place. The logs in the archive
+stay complete. GitHub cannot run the build itself: a build needs about 140 GB
+of disk, and its machines have 14 GB.
+
+The result travels as a commit on the branch `ci-log`. Each result replaces the
+one before, so the branch never grows; the Actions page keeps the older runs for
+90 days. Do not merge that branch.
 
 ### Build ID
 

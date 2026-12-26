@@ -3,12 +3,13 @@
 import argparse
 import sys
 
-from .commands import build, check, ci, deploy, gate2, gate4, list_builds, rollback
+from .commands import build, check, ci, deploy, gate2, gate4, list_builds, report, rollback
 
 COMMANDS = {
     "build": build.run,
     "check": check.run,
     "ci": ci.run,
+    "report": report.run,
     "deploy": deploy.run,
     "gate2": gate2.run,
     "gate4": gate4.run,
@@ -36,6 +37,11 @@ def parser():
     i = sub.add_parser("ci", help="build a commit that is on GitHub, in a directory of its own")
     i.add_argument("commit", nargs="?",
                    help="commit or branch of the workspace (default: the current branch)")
+
+    r = sub.add_parser("report", help="show the result of an archived build on GitHub Actions")
+    r.add_argument("id", help="build ID, as 'sloth-pipeline list' shows it")
+    r.add_argument("--preview", metavar="DIR",
+                   help="send nothing; write what would be sent into the new directory DIR")
 
     c = sub.add_parser("check", help="run Gate 1 again on an archived build")
     c.add_argument("id", help="build ID, as 'sloth-pipeline list' shows it")

@@ -1,0 +1,45 @@
+# Shows the result of a CI build.  The build ran on a PC, not here: GitHub's
+# machines have too little disk for it.  `sloth-pipeline report` pushed this
+# commit; it holds only the logs, without private values, and this file.
+name: ci
+
+on:
+  push:
+    branches: [ci-log]
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  result:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: bash show.sh build
+
+      - name: "Gate 1: sloth-image"
+        if: ${{ !cancelled() && hashFiles('gate1-prod.txt') != '' }}
+        run: bash show.sh gate1-prod
+
+      - name: "Gate 1: sloth-image-dev"
+        if: ${{ !cancelled() && hashFiles('gate1-dev.txt') != '' }}
+        run: bash show.sh gate1-dev
+
+      # The commit that was built gets a check mark or a cross that links here.
+      - name: Summary and commit status
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$(cat commit)" \
+            -f state="$(cat state)" \
+            -f context="ci (build on the PC)" \
+            -f description="$(cat title)" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
