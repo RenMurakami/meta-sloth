@@ -174,7 +174,7 @@ sloth-pipeline hook dev
 ```
 
 After that, a `git push` of the workspace's `dev` starts two things. GitHub runs
-its light check (`.github/workflows/check.yml` of the workspace), and this PC
+its light check (`.github/workflows/pipeline-unit-test.yml` of the workspace), and this PC
 runs `ci --background`. The push itself does not wait for either of them, and a
 failed CI does not undo it.
 
