@@ -182,6 +182,12 @@ check "swupdate runs" systemctl is-active swupdate.service
 check "update public key installed" sh -c '
     key=$(sed -n "s/.*public-key-file = \"\(.*\)\";/\1/p" /etc/swupdate.cfg)
     [ -s "$key" ] && echo "$key"'
+# hawkBit tells the boards apart by it.  The number itself is not printed: these
+# reports get copied around.
+check "serial number is reported to hawkBit" sh -c '
+    want=$(tr -d "\0" < /proc/device-tree/serial-number)
+    have=$(sed -n "s/.*name = \"serialnumber\"; value = \"\(.*\)\".*/\1/p" /etc/swupdate.cfg)
+    [ -n "$have" ] && [ "$have" = "$want" ] && echo "${#have} characters"'
 
 echo "=== errors in the log (this boot)"
 # Every line at priority err or worse fails, except these known ones:

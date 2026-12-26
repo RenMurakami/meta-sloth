@@ -8,6 +8,12 @@ do_compile:append() {
         bbfatal "swupdate-genconfig still refers to /dev/disk/by-partlabel"
     fi
 
+    # Upstream runs the serial number file as a command instead of reading it,
+    # so hawkBit gets an empty serial number.  Device tree strings end in NUL.
+    sed -i -e "s,\$(proc/device-tree/serial-number),\$(tr -d '\\\\0' < /proc/device-tree/serial-number)," ${B}/swupdate-genconfig.sh
+    grep -q "tr -d '.0' < /proc/device-tree/serial-number" ${B}/swupdate-genconfig.sh || \
+        bbfatal "swupdate-genconfig: the serial number line changed upstream, check if this fix is still needed"
+
     if [ -n "${SLOTH_SWUPDATE_PUBKEY}" ]; then
         sed -i -e 's,^\(\s*\)loglevel = .*,&\n\1public-key-file = "${datadir}/swupdate/swupdate.pem";,' ${B}/swupdate.cfg.in
         grep -q 'public-key-file' ${B}/swupdate.cfg.in || \
