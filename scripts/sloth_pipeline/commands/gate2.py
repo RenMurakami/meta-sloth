@@ -16,5 +16,4 @@ def run(args):
     if args.id and args.id != build_id:
         print(f"sloth-pipeline: the board runs {build_id}, not {args.id}: Gate 2 FAIL")
         return 1
-    passed = gate2.check(address, cfg.archive, build_id, now.get("IMAGE_BASENAME", "unknown"))
-    return 0 if passed else 1
+    return 0 if gate2.check(address, cfg.archive, now) else 1

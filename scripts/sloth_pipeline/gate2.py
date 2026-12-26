@@ -18,11 +18,21 @@ SCRIPT = LAYER_DIR / "scripts" / "sloth-target-check.sh"
 ON_BOARD = "/tmp/sloth-target-check.sh"
 SUMMARY = "=== summary:"
 
+# When the connection is lost during the checks: how long to wait for it, and
+# how many times to run the checks at most.
+RECONNECT_TIMEOUT = 5 * 60
+ATTEMPTS = 3
 
-def check(address, archive, build_id, image, gate=2):
-    """Check the build the board runs, and save the result.  True if it passed."""
+
+def check(address, archive, now, gate=2):
+    """Check the build the board runs, and save the result.  True if it passed.
+
+    now is the board's state, from board.state().
+    """
+    build_id = now.get("SLOTH_BUILD_ID", "unknown")
+    image = now.get("IMAGE_BASENAME", "unknown")
     print(f"Gate {gate}: {image} {build_id}")
-    text = run_checks(address)
+    text = run_checks(address, now.get("BOOT_ID"))
     failed = failures(text)
     result = "FAIL" if failed else "PASS"
     print(short_report(text), end="")
@@ -33,13 +43,34 @@ def check(address, archive, build_id, image, gate=2):
     return not failed
 
 
-def run_checks(address):
-    """Send sloth-target-check.sh to the board, run it, return its output."""
-    # The script is stored first and then run without stdin: with `sh -s`, a
-    # command that reads stdin would eat the rest of the script.
-    _, text = board.run(address, f"cat > {ON_BOARD} && sh {ON_BOARD} </dev/null",
-                        stdin=SCRIPT.read_bytes(), timeout=180)
-    return text
+def run_checks(address, boot_id):
+    """Send sloth-target-check.sh to the board, run it, return its output.
+
+    A lost connection is no fault of the build by itself, so the checks start
+    over once it is back.  A board that rebooted meanwhile fails: it crashed.
+    """
+    for _ in range(ATTEMPTS):
+        try:
+            # The script is stored first and then run without stdin: with
+            # `sh -s`, a command that reads stdin would eat the rest of it.
+            return board.try_run(address, f"cat > {ON_BOARD} && sh {ON_BOARD} </dev/null",
+                                 stdin=SCRIPT.read_bytes(), timeout=180)[1]
+        except board.Unreachable as e:
+            print(f"  lost the connection: {e}\n"
+                  f"  waiting up to {RECONNECT_TIMEOUT // 60} minutes for it "
+                  "(is Tailscale on this computer connected?)")
+        now = board.wait_for_answer(address, RECONNECT_TIMEOUT)
+        if now is None:
+            return _no_result("the board cannot be reached any more")
+        if now.get("BOOT_ID") != boot_id:
+            return _no_result("the board rebooted during the checks")
+        print("  connected again, still the same boot: starting over")
+    return _no_result(f"the connection was lost {ATTEMPTS} times")
+
+
+def _no_result(reason):
+    """A report in the form of the script's output, for checks that did not end."""
+    return f"FAIL  {reason}\n{SUMMARY} 1 FAIL\n"
 
 
 def failures(text):

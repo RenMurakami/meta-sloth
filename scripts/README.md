@@ -238,6 +238,11 @@ Gate 2 checks a running board. It sends
 and fails on any FAIL line, or if the script does not reach its end. Run it
 after the boot has finished.
 
+If the connection is lost during the checks, Gate 2 waits up to 5 minutes for it
+and starts over. It fails if the connection stays away, or if the board rebooted
+meanwhile. A board that cannot be reached cannot be rolled back either: it stays
+on the new build until `rollback` can reach it.
+
 The board says which build it runs (`/etc/buildinfo`), and the result goes into
 that build's archive folder. `list` then shows the image as:
 

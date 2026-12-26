@@ -57,7 +57,7 @@ class CommandTest(unittest.TestCase):
     def gate2(self, output, *args, buildinfo=BUILDINFO):
         def fake_run(address, command, stdin=b"", timeout=60):
             return 0, buildinfo if "buildinfo" in command else output
-        with mock.patch.object(board, "run", fake_run), \
+        with mock.patch.object(board, "try_run", fake_run), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             out.reconfigure = lambda **kw: None
             status = cli.main(["gate2", *args])
@@ -99,6 +99,12 @@ class CommandTest(unittest.TestCase):
 
 
 class BoardTest(unittest.TestCase):
+    def test_only_the_message_of_ssh_is_shown(self):
+        with mock.patch.object(board, "SSH", ("sh", "-c", "echo PASS a; echo lost; exit 255")), \
+                self.assertRaises(board.Unreachable) as e:
+            board.try_run("root@board", "true")
+        self.assertEqual(str(e.exception), "lost")
+
     def test_unreachable_board_stops(self):
         with mock.patch.object(board, "SSH", ("sh", "-c", "exit 255")), \
                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as e:

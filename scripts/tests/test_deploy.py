@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 import support  # noqa: F401 - makes sloth_pipeline importable
-from sloth_pipeline import board, cli
+from sloth_pipeline import board, cli, gate2
 
 NEW, OLD = "20261226-1000-bbbbbbb", "20261225-1732-aaaaaaa"
 GATE2_PASS = "PASS  swupdate runs: active\n=== summary: 0 FAIL\n"
@@ -34,7 +34,8 @@ class DeployTest(unittest.TestCase):
         for p in (mock.patch.dict(os.environ, {"SLOTH_ARCHIVE": tmp.name,
                                                "SLOTH_BOARD": "root@board"}),
                   mock.patch.object(board.time, "sleep"),
-                  mock.patch.object(board, "BOOT_TIMEOUT", 0.2)):
+                  mock.patch.object(board, "BOOT_TIMEOUT", 0.2),
+                  mock.patch.object(gate2, "RECONNECT_TIMEOUT", 0.2)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -49,7 +50,8 @@ class DeployTest(unittest.TestCase):
     def deploy(self, states, build=NEW, **kw):
         return self.pipeline(["deploy", build], states, **kw)
 
-    def pipeline(self, argv, states, checks=(GATE2_PASS,), installed=True, can_switch=True):
+    def pipeline(self, argv, states, checks=(GATE2_PASS,), installed=True, can_switch=True,
+                 log=LOG):
         """Run a command; states are what the board answers, in order (the last repeats)."""
         self.calls, states, checks = [], list(states), list(checks)
 
@@ -64,12 +66,17 @@ class DeployTest(unittest.TestCase):
                 return (0 if can_switch else 1), ""
             if "journalctl" in command:
                 self.calls.append("log")
-                return 0, LOG
+                if log is None:
+                    raise board.Unreachable("down")
+                return 0, log
             if "reboot" in command:
                 self.calls.append("reboot")
                 return 0, ""
             self.calls.append("check")
-            return 0, checks.pop(0) if len(checks) > 1 else checks[0]
+            result = checks.pop(0) if len(checks) > 1 else checks[0]
+            if result is None:
+                raise board.Unreachable("Timeout, server not responding.")
+            return 0, result
 
         def install(address, swu):
             self.calls.append("install")
@@ -119,6 +126,32 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(self.calls, ["install", "reboot", "check", "reboot"])
         self.assertEqual(self.image()["status"], "rejected")
         self.assertIn(OLD, self.image()["gate4"]["failed"][0])
+
+    def test_lost_connection_starts_over(self):
+        new = state(NEW, 2)
+        self.assertEqual(self.pipeline(["gate2"], [new, None, new], checks=[None, GATE2_PASS]), 0)
+        self.assertEqual(self.calls, ["check", "check"])
+        self.assertIn("starting over", self.text)
+        self.assertEqual(self.image()["status"], "verified")
+
+    def test_reboot_during_the_checks_fails(self):
+        self.assertEqual(self.pipeline(["gate2"], [state(NEW, 2), None, state(NEW, 4)],
+                                       checks=[None, GATE2_PASS]), 1)
+        self.assertEqual(self.image()["gate2"]["failed"],
+                         ["the board rebooted during the checks"])
+
+    def test_connection_lost_again_and_again(self):
+        self.assertEqual(self.pipeline(["gate2"], [state(NEW, 2)], checks=[None]), 1)
+        self.assertEqual(self.calls, ["check"] * gate2.ATTEMPTS)
+
+    def test_connection_lost_for_good(self):
+        # Nothing can be rolled back, but the result and the reason are kept.
+        self.assertEqual(self.deploy([state(OLD, 1), state(NEW, 2), None], checks=[None],
+                                     log=None), 1)
+        self.assertEqual(self.calls, ["install", "reboot", "check", "log"])
+        self.assertEqual(self.image()["gate2"]["failed"],
+                         ["the board cannot be reached any more"])
+        self.assertIn("rollback FAIL: cannot reach the board", self.text)
 
     def test_gate4_command(self):
         self.assertEqual(self.pipeline(["gate4"], [state(NEW, 2), None, state(NEW, 4)]), 0)

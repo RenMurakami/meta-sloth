@@ -24,11 +24,17 @@ def go_back(address, archive_dir, now):
     other = "1" if now["SLOT"] == "0" else "0"
     print(f"Rollback: from slot {now['SLOT']} ({image} {build_id}) to slot {other}")
 
-    # The board keeps its log in RAM, so it is gone after the reboot.
-    log = archive.save_board_log(archive_dir, build_id, image, board.log(address))
-    print(f"  log saved: {log}" if log else "  log not saved: this build is not in the archive")
-
-    if not board.switch_slot(address, other):
+    try:
+        # The board keeps its log in RAM, so it is gone after the reboot.
+        log = archive.save_board_log(archive_dir, build_id, image, board.log(address))
+        print(f"  log saved: {log}" if log else
+              "  log not saved: this build is not in the archive")
+        switched = board.switch_slot(address, other)
+    except board.Unreachable as e:
+        print(f"\nsloth-pipeline: rollback FAIL: cannot reach the board ({e}).\n"
+              f"It stays on {build_id}.  Once it answers: sloth-pipeline rollback")
+        return False
+    if not switched:
         print(f"\nsloth-pipeline: rollback FAIL: slot {other} cannot be started.  "
               f"The board still runs {build_id}")
         return False

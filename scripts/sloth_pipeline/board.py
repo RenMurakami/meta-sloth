@@ -45,7 +45,8 @@ def try_run(board, command, stdin=b"", timeout=60):
         raise Unreachable(f"no answer within {timeout} s") from None
     text = p.stdout.decode(errors="replace")
     if p.returncode == 255:
-        raise Unreachable(text.strip())
+        # The last line is ssh's own message; the rest is the command's output.
+        raise Unreachable((text.strip().splitlines() or ["ssh failed"])[-1])
     return p.returncode, text
 
 
@@ -61,6 +62,16 @@ def state(board, must_reach=True):
     """What the board runs now: BOOT_ID, SLOT, HEALTH and /etc/buildinfo."""
     _, text = run(board, STATE_COMMAND) if must_reach else try_run(board, STATE_COMMAND)
     return parse_buildinfo(text.encode())
+
+
+def wait_for_answer(board, timeout, poll=5):
+    """Wait until the board can be reached again; return its state.  None: timeout."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with contextlib.suppress(Unreachable):
+            return state(board, must_reach=False)
+        time.sleep(poll)
+    return None
 
 
 def install(board, swu):
@@ -93,7 +104,8 @@ def boot_problem(after, build_id, image):
     after is what wait_for_good_boot() returned.
     """
     if after is None:
-        return f"no healthy boot within {BOOT_TIMEOUT // 60} minutes"
+        return (f"no healthy boot within {BOOT_TIMEOUT // 60} minutes "
+                "(or the network to the board is down)")
     if after.get("SLOTH_BUILD_ID") != build_id or after.get("IMAGE_BASENAME") != image:
         return (f"the board runs {after.get('SLOTH_BUILD_ID')} ({after.get('IMAGE_BASENAME')}) "
                 "after the reboot")
@@ -102,9 +114,9 @@ def boot_problem(after, build_id, image):
 
 def log(board):
     """The log of this boot and the state of the slots, as text."""
-    return run(board, "nvbootctrl dump-slots-info; nvbootctrl -t rootfs dump-slots-info; "
-                      "systemctl --failed --no-pager; journalctl -b --no-pager",
-               timeout=120)[1]
+    return try_run(board, "nvbootctrl dump-slots-info; nvbootctrl -t rootfs dump-slots-info; "
+                          "systemctl --failed --no-pager; journalctl -b --no-pager",
+                   timeout=120)[1]
 
 
 def switch_slot(board, slot):
@@ -113,9 +125,9 @@ def switch_slot(board, slot):
     The firmware and the rootfs slot always change together: L4TLauncher
     takes the rootfs slot from the firmware's boot chain.
     """
-    status, _ = run(board, "nvbootctrl -t rootfs dump-slots-info | "
-                           f"grep -q '^slot: {slot},.*status: normal' && "
-                           f"nvbootctrl set-active-boot-slot {slot}")
+    status, _ = try_run(board, "nvbootctrl -t rootfs dump-slots-info | "
+                               f"grep -q '^slot: {slot},.*status: normal' && "
+                               f"nvbootctrl set-active-boot-slot {slot}")
     return status == 0
 
 

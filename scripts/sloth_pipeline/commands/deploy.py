@@ -41,7 +41,7 @@ def run(args):
         return 1
     print(f"  slot {after['SLOT']} runs it and passed the health gate\n")
     new_slot = after["SLOT"]
-    passed = gate2.check(address, cfg.archive, args.id, image)
+    passed = gate2.check(address, cfg.archive, after)
     print()
     if passed:
         passed, after = reboot_and_check(address, cfg.archive, after)

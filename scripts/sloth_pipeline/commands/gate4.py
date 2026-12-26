@@ -38,4 +38,4 @@ def reboot_and_check(address, archive, before):
         gate2.record(archive / build_id, image, problem + "\n", [problem], gate=4)
         print(f"\nsloth-pipeline: {build_id}: Gate 4 FAIL: {problem}")
         return False, after
-    return gate2.check(address, archive, build_id, image, gate=4), after
+    return gate2.check(address, archive, after, gate=4), after
