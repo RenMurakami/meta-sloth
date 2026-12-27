@@ -32,6 +32,9 @@ def files(folder, pattern="*.py"):
     return [p for p in sorted((PACKAGE / folder).rglob(pattern)) if p.name != "__init__.py"]
 
 
+COMMAND_FILES = [path for path in files("commands") if path.stem != "define_command"]
+
+
 def imports(path):
     """The modules a file imports, as lists of names: sloth_pipeline.tools.git.run and so on."""
     for node in ast.walk(ast.parse(path.read_text())):
@@ -91,8 +94,10 @@ class OneJobTest(unittest.TestCase):
         for path in files("commands") + files("steps") + files("tools") + files("common"):
             names = [node.name for node in ast.parse(path.read_text()).body
                      if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name[0] != "_"]
+            # The folder says "command" already: commands/check.py holds check_command.
+            suffix = "_command" if path in COMMAND_FILES else ""
             if len(names) == 1:
-                self.assertEqual(path.stem, names[0], path)
+                self.assertEqual(path.stem + suffix, names[0], path)
 
     def test_names_hold_no_condition(self):
         for path in PACKAGE.rglob("*.py"):
@@ -108,7 +113,7 @@ class OneJobTest(unittest.TestCase):
 
 class CommandsTest(unittest.TestCase):
     def test_every_command_is_listed(self):
-        there = {path.stem for path in files("commands")} - {"define_command"}
+        there = {f"{path.stem}_command" for path in COMMAND_FILES}
         self.assertEqual({command.__name__ for command in commands.COMMANDS}, there)
 
 

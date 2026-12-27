@@ -9,7 +9,7 @@ result goes to GitHub Actions, like that of `ci`.
 If the board is not switched on within an hour, run it again later: what is done
 already is left out.
 
-The Git hook (hook_command.py) calls it with --background after a push.
+The Git hook (hook.py) calls it with --background after a push.
 """
 
 import argparse

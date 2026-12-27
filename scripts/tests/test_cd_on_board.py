@@ -1,21 +1,18 @@
 """cd, second half: the board starts the build, Gates 2 and 4 run, a bad build goes back."""
 
 import json
-import sys
 import unittest
 from unittest import mock
 
 import support
 from fake_board import GATE2_FAIL, GATE2_PASS, LOG, state
 from fake_cd import NEW, OLD, WAIT, CdTestCase
+from sloth_pipeline.commands import cd
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step4_install import wait_for_start
 from sloth_pipeline.steps.step5_gate2 import run_checks_on_board
 from sloth_pipeline.tools.hawkbit.read_update_state import AFTER_RESTART
-
-# The module: commands.cd_command is the function in it.
-CD_COMMAND = sys.modules["sloth_pipeline.commands.cd_command"]
 
 
 class OnBoardTest(CdTestCase):
@@ -124,7 +121,7 @@ class OnBoardTest(CdTestCase):
             if path == Settings().cd_lock and self.hawkbit.assigned:
                 self.hawkbit.assign(99, [])
             return lock(path, message)
-        with mock.patch.object(CD_COMMAND, "allow_only_one_run", lock_later):
+        with mock.patch.object(cd, "allow_only_one_run", lock_later):
             self.assertEqual(self.cd(), 1)
         self.assertEqual(self.calls, [])
         self.assertIn("another build was assigned", self.text)

@@ -6,7 +6,7 @@ records and every other layer at its pinned commit.  The `sloth-pipeline build`
 of that commit then builds there and puts the result into the usual archive.
 The logs, without private values, go to GitHub Actions (steps/step8_report/).
 
-The Git hook (hook_command.py) calls it with --background after a push.
+The Git hook (hook.py) calls it with --background after a push.
 """
 
 import argparse
