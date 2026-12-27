@@ -7,7 +7,7 @@ the Internet was away, or shows with --preview what would be sent.
 from pathlib import Path
 
 from sloth_pipeline.commands.define_command import define_command
-from sloth_pipeline.common.add_build_id_argument import add_build_id_argument
+from sloth_pipeline.common.command_arguments import add_build_id_argument
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step8_report.collect_results import collect_results

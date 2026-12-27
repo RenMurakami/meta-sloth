@@ -15,4 +15,6 @@ def build_checked_out_commit(ci_dir):
     env.update(SLOTH_WORKSPACE=str(ci_dir), SLOTH_KAS_CONFIG=CI_KAS_CONFIG,
                SLOTH_KAS_WORK_DIR="kas-fetch")
     program = ci_dir / "meta-sloth" / "scripts" / "sloth-pipeline"
-    return run_with_recorded_output([sys.executable, str(program), "build"], env)
+    output = []
+    status = run_with_recorded_output([sys.executable, str(program), "build"], output.append, env)
+    return status, "".join(output)

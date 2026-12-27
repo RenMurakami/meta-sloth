@@ -1,10 +1,9 @@
 """Running kas in the yocto-jetson-buildenv container."""
 
 import os
-import subprocess
-import sys
 
 from sloth_pipeline.tools.container.make_kas_command import make_kas_command
+from sloth_pipeline.tools.process.run_with_recorded_output import run_with_recorded_output
 
 
 def run_kas_in_container(cfg, build_id, targets, log_path):
@@ -19,17 +18,9 @@ def run_kas_in_container(cfg, build_id, targets, log_path):
     # Line-buffered, so the log is current while the build runs (and after a crash).
     with open(log_path, "w", buffering=1) as log:
         log.write("$ " + " ".join(cmd) + "\n")
-        proc = subprocess.Popen(cmd, cwd=cfg.ws, env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, errors="replace")
-        try:
-            for line in proc.stdout:
-                sys.stdout.write(line)
-                sys.stdout.flush()
-                log.write(line)
-            return proc.wait()
-        except KeyboardInterrupt:
-            print("\nsloth-pipeline: interrupted, waiting for the build to stop ...",
-                  file=sys.stderr)
-            proc.wait()
+        status = run_with_recorded_output(
+            cmd, log.write, env, cwd=cfg.ws,
+            stop_note="\nsloth-pipeline: interrupted, waiting for the build to stop ...")
+        if status == 130:
             log.write("\n[interrupted]\n")
-            return 130
+        return status

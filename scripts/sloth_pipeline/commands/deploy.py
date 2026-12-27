@@ -5,16 +5,16 @@ stays on the board as the fallback.  If a gate fails, the board goes back to it.
 """
 
 from sloth_pipeline.commands.define_command import define_command
-from sloth_pipeline.common.add_build_id_argument import add_build_id_argument
+from sloth_pipeline.common.command_arguments import add_build_id_argument
 from sloth_pipeline.config.image_names import IMAGES
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step4_install.check_board_is_ready import check_board_is_ready
 from sloth_pipeline.steps.step4_install.find_swu import find_swu
 from sloth_pipeline.steps.step4_install.install_swu import install_swu
-from sloth_pipeline.steps.step4_install.reboot_into_new_build import reboot_into_new_build
 from sloth_pipeline.steps.step7_rollback.run_gates_with_rollback import run_gates_with_rollback
-from sloth_pipeline.tools.archive.save_gate_result import save_gate_result
+from sloth_pipeline.tools.archive.save_gate_result import save_boot_problem
 from sloth_pipeline.tools.board.board_state import read_board_state
+from sloth_pipeline.tools.board.reboot_board import reboot_into_build
 
 
 def _add_deploy_arguments(parser):
@@ -42,9 +42,9 @@ def deploy_command(args):
         return 1
 
     print("  installed; rebooting")
-    problem, after = reboot_into_new_build(address, args.id, image, before)
+    problem, after = reboot_into_build(address, args.id, image, before["BOOT_ID"])
     if problem:
-        save_gate_result(cfg.archive, args.id, image, problem + "\n", [problem], gate=2)
+        save_boot_problem(cfg.archive, args.id, image, problem, gate=2)
         print(f"\nsloth-pipeline: {args.id}: deploy FAIL: {problem}")
         return 1
     print(f"  slot {after['SLOT']} runs it and passed the health gate")

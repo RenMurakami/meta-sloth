@@ -9,7 +9,7 @@ import time
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.common.try_three_times import try_three_times
 from sloth_pipeline.config.image_names import IMAGES
-from sloth_pipeline.tools.archive.save_gate_result import save_gate_result
+from sloth_pipeline.tools.archive.save_gate_result import save_boot_problem
 from sloth_pipeline.tools.board.board_state import is_update_written
 from sloth_pipeline.tools.board.ssh import BoardUnreachable
 from sloth_pipeline.tools.hawkbit.call_hawkbit import HawkbitUnreachable
@@ -58,6 +58,6 @@ def _stop(state, messages, archive, build_id):
     if state == NOT_STARTED:
         problem = "the board could not start it and went back to the old build by itself"
         # So that nothing delivers this build again.
-        save_gate_result(archive, build_id, IMAGES["prod"], problem + "\n", [problem], gate=2)
+        save_boot_problem(archive, build_id, IMAGES["prod"], problem, gate=2)
         stop_with_error(problem)
     stop_with_error("it was cancelled in hawkBit, or another build was assigned")

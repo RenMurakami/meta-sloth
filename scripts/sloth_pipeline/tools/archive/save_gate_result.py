@@ -19,3 +19,8 @@ def save_gate_result(archive_dir, build_id, image, text, failed, gate):
     set_board_gate_result(img, gate, failed)
     save_build_json(archive_dir / build_id, build)
     return report
+
+
+def save_boot_problem(archive_dir, build_id, image, problem, gate):
+    """The board does not run the build, so the gate that comes next has failed."""
+    return save_gate_result(archive_dir, build_id, image, problem + "\n", [problem], gate)

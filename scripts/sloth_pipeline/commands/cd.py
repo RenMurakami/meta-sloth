@@ -12,11 +12,11 @@ already is left out.
 The Git hook (hook.py) calls it with --background after a push.
 """
 
-import argparse
 import os
 
 from sloth_pipeline.commands.define_command import define_command
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
+from sloth_pipeline.common.command_arguments import add_commit_arguments
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step1_checkout.ci_clone import find_commit
 from sloth_pipeline.steps.step1_checkout.find_pushed_branch import find_pushed_branch
@@ -34,12 +34,7 @@ from sloth_pipeline.tools.process.start_pipeline_in_background import (
 
 
 def _add_cd_arguments(parser):
-    parser.add_argument("commit", nargs="?",
-                        help="commit or branch of the workspace (default: the current branch)")
-    parser.add_argument("--background", action="store_true",
-                        help="return at once and do the work in the background")
-    # Where --background sends the output.
-    parser.add_argument("--log", help=argparse.SUPPRESS)
+    add_commit_arguments(parser, background="return at once and do the work in the background")
 
 
 @define_command("cd", "deliver a build that passed CI to the board, through hawkBit",

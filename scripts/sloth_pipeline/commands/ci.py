@@ -9,12 +9,12 @@ The logs, without private values, go to GitHub Actions (steps/step8_report/).
 The Git hook (hook.py) calls it with --background after a push.
 """
 
-import argparse
 import datetime
 import os
 
 from sloth_pipeline.commands.define_command import define_command
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
+from sloth_pipeline.common.command_arguments import add_commit_arguments
 from sloth_pipeline.common.stop_with_error import StopWithError
 from sloth_pipeline.config.default_settings import CI_KAS_CONFIG
 from sloth_pipeline.config.settings import Settings
@@ -31,14 +31,10 @@ from sloth_pipeline.tools.process.start_pipeline_in_background import (
 
 
 def _add_ci_arguments(parser):
-    parser.add_argument("commit", nargs="?",
-                        help="commit or branch of the workspace (default: the current branch)")
-    parser.add_argument("--background", action="store_true",
-                        help="return at once and build in the background, with --once")
+    add_commit_arguments(
+        parser, background="return at once and build in the background, with --once")
     parser.add_argument("--once", action="store_true",
                         help="do nothing if CI has built that commit already")
-    # Where --background sends the output.
-    parser.add_argument("--log", help=argparse.SUPPRESS)
 
 
 @define_command("ci", "build a commit that is on GitHub, in a directory of its own",

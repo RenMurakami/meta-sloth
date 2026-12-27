@@ -2,7 +2,7 @@
 
 import uuid
 
-from sloth_pipeline.common.bytes_to_readable import bytes_to_readable
+from sloth_pipeline.common.read_with_progress import read_with_progress
 from sloth_pipeline.tools.hawkbit.call_hawkbit import send_to_hawkbit
 
 
@@ -20,13 +20,6 @@ def upload_swu(server, module_id, swu, sha256):
 
 def _stream(start, swu, end):
     """The body in pieces: the .swu is too big for the memory."""
-    size, sent, shown = swu.stat().st_size, 0, 0
     yield start
-    with open(swu, "rb") as f:
-        while block := f.read(4 << 20):
-            yield block
-            sent += len(block)
-            if sent * 4 // size > shown:
-                shown = sent * 4 // size
-                print(f"  sent {bytes_to_readable(sent)} of {bytes_to_readable(size)}")
+    yield from read_with_progress(swu, messages=4)
     yield end

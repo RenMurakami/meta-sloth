@@ -5,10 +5,8 @@ and the rootfs is new.  The boots after it are the ones the product does every d
 """
 
 from sloth_pipeline.steps.step5_gate2.run_gate2 import run_gate2
-from sloth_pipeline.tools.archive.save_gate_result import save_gate_result
-from sloth_pipeline.tools.board.reboot_board import reboot_board
-from sloth_pipeline.tools.board.wait_for_healthy_boot import (
-    find_boot_problem, wait_for_healthy_boot)
+from sloth_pipeline.tools.archive.save_gate_result import save_boot_problem
+from sloth_pipeline.tools.board.reboot_board import reboot_into_build
 
 
 def run_gate4(address, archive_dir, before):
@@ -19,13 +17,11 @@ def run_gate4(address, archive_dir, before):
     """
     build_id, image = before.get("SLOTH_BUILD_ID", "unknown"), before.get("IMAGE_BASENAME")
     print(f"Gate 4: {image} {build_id}: reboot")
-    reboot_board(address)
-    after = wait_for_healthy_boot(address, before["BOOT_ID"])
-    problem = find_boot_problem(after, build_id, image)
+    problem, after = reboot_into_build(address, build_id, image, before["BOOT_ID"])
     if not problem and after.get("SLOT") != before.get("SLOT"):
         problem = f"the board changed to slot {after.get('SLOT')}"
     if problem:
-        save_gate_result(archive_dir, build_id, image, problem + "\n", [problem], gate=4)
+        save_boot_problem(archive_dir, build_id, image, problem, gate=4)
         print(f"\nsloth-pipeline: {build_id}: Gate 4 FAIL: {problem}")
         return False, after
     return run_gate2(address, archive_dir, after, gate=4), after
