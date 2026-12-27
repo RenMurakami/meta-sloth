@@ -10,7 +10,7 @@ from fake_github import SECRETS, GithubTestCase, git
 from support import run_cli
 
 
-class CiTest(GithubTestCase):
+class TestCi(GithubTestCase):
     def test_builds_the_pushed_commit(self):
         pushed = self.head(self.ws)
         (self.ws / "meta-sloth/scripts/sloth-pipeline").write_text("not committed")

@@ -5,8 +5,8 @@ import unittest
 from unittest import mock
 
 import support
-from fake_board import GATE2_FAIL, GATE2_PASS, LOG, state
-from fake_cd import NEW, OLD, WAIT, CdTestCase
+from cd_test_case import NEW, OLD, WAIT, CdTestCase
+from mock_board import GATE2_FAIL, GATE2_PASS, LOG, state
 from sloth_pipeline.commands import cd
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
@@ -15,7 +15,7 @@ from sloth_pipeline.steps.step5_gate2 import run_checks_on_board
 from sloth_pipeline.tools.hawkbit.read_update_state import AFTER_RESTART
 
 
-class OnBoardTest(CdTestCase):
+class TestCdOnBoard(CdTestCase):
     def result(self):
         """What GitHub shows: the state, and {part: passed}."""
         names = ("delivery", "start", "gate2", "gate4", "rollback")
@@ -144,7 +144,7 @@ class OnBoardTest(CdTestCase):
         self.assertIn(f'"details\\":[\\"{AFTER_RESTART}\\"]', script.read_text())
 
 
-class WaitTest(unittest.TestCase):
+class TestWaitingTimes(unittest.TestCase):
     def test_waits_one_hour(self):
         self.assertEqual((wait_for_start.TIMEOUT, wait_for_start.POLL), (3600, 15))
 

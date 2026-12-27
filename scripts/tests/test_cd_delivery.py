@@ -7,14 +7,14 @@ import threading
 import unittest
 from unittest import mock
 
-from fake_cd import CdTestCase
+from cd_test_case import CdTestCase
 from fake_github import git
 from support import run_cli
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
 
 
-class DeliveryTest(CdTestCase):
+class TestCdDelivery(CdTestCase):
     def change_build(self, **changes):
         path = self.tmp / "archive/build-1/build.json"
         path.write_text(json.dumps({**json.loads(path.read_text()), **changes}))

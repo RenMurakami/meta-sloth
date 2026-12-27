@@ -439,12 +439,23 @@ a condition, no file has more than 120 lines.
 
 The tests run Gate 1 on small fake `.swu` files, `build` with a fake container,
 CI with a local directory in place of GitHub, CD with a small fake hawkBit, and
-the commands for the board on a fake board. They need no build, board or container, only Python, Git and the
-`openssl` command.
+the commands for the board on a mock board. They need no build, board or
+container, only Python, Git and the `openssl` command.
 
 ```bash
 python3 -m unittest discover -s ~/yocto/meta-sloth/scripts/tests
 ```
+
+The rules for them:
+
+- The main class comes first and has the name of its file: `TestGate2` in
+  `test_gate2.py`. Tests of another part go into the file of that part.
+- A test calls public functions only. That a test needs a `_function` is no
+  reason to make it public.
+- A stand-in that works by itself is a `fake_...`, like the hawkBit server; so is
+  made-up data. One that gives the answers a test tells it and records how it was
+  used is a `mock_...`, like the board
+  ([Fowler, *Test Double*](https://martinfowler.com/bliki/TestDouble.html)).
 
 ## sloth-target-check
 

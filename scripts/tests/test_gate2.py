@@ -1,7 +1,5 @@
-"""Gate 2 with a fake board: what it decides and what it writes to the archive."""
+"""Gate 2 with a mock board: what it decides and what it writes to the archive."""
 
-import contextlib
-import io
 import json
 import os
 import tempfile
@@ -21,36 +19,7 @@ BAD = ("=== errors\nFAIL  unexpected errors: 1\nINFO    the error line\n"
        "=== network\nINFO  noise\n=== summary: 1 FAIL\n")
 
 
-class DecisionTest(unittest.TestCase):
-    def test_failures(self):
-        self.assertEqual(find_failures(GOOD), [])
-        self.assertEqual(find_failures(BAD), ["unexpected errors: 1"])
-
-    def test_unfinished_script_fails(self):
-        cut = GOOD.replace("=== summary: 0 FAIL\n", "")
-        self.assertEqual(find_failures(cut), ["sloth-target-check.sh did not finish"])
-        self.assertEqual(len(find_failures("")), 1)
-
-    def test_short_report_keeps_only_the_info_of_a_fail(self):
-        text = shorten_report(BAD)
-        self.assertIn("the error line", text)
-        self.assertNotIn("noise", text)
-
-
-class ScriptTest(unittest.TestCase):
-    def test_the_board_gets_one_script_in_the_right_order(self):
-        with mock.patch.object(ssh, "try_to_run_on_board", return_value=(0, GOOD)) as run:
-            run_checks_on_board("root@board", "boot-1")
-        script = run.call_args.kwargs["stdin"].decode()
-        heads = [path.read_text().splitlines()[1] for path in sorted(SECTIONS.iterdir())]
-        self.assertGreater(len(heads), 10)
-        places = [script.index(head) for head in heads]
-        self.assertEqual(places, sorted(places))
-        self.assertLess(script.index("pass() {"), places[1])
-        self.assertTrue(script.endswith("exit $fails\n"))
-
-
-class CommandTest(unittest.TestCase):
+class TestGate2(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -70,9 +39,9 @@ class CommandTest(unittest.TestCase):
         return json.loads((self.dir / "build.json").read_text())["images"]["prod"]
 
     def gate2(self, output, *args, buildinfo=BUILDINFO):
-        def fake_run(address, command, stdin=b"", timeout=60):
+        def mock_run(address, command, stdin=b"", timeout=60):
             return 0, buildinfo if "buildinfo" in command else output
-        with mock.patch.object(ssh, "try_to_run_on_board", fake_run):
+        with mock.patch.object(ssh, "try_to_run_on_board", mock_run):
             return run_cli("gate2", *args)
 
     def test_pass_is_recorded(self):
@@ -108,19 +77,39 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertIn("SLOTH_BOARD", out)
 
+    def test_board_that_is_switched_off(self):
+        with mock.patch.object(ssh, "SSH", ("sh", "-c", "echo no route to host; exit 255")):
+            status, out = run_cli("gate2")
+        self.assertEqual(status, 2)
+        self.assertIn("cannot reach the board", out)
+        self.assertIn("no route to host", out)
 
-class BoardTest(unittest.TestCase):
-    def test_only_the_message_of_ssh_is_shown(self):
-        with mock.patch.object(ssh, "SSH", ("sh", "-c", "echo PASS a; echo lost; exit 255")), \
-                self.assertRaises(ssh.BoardUnreachable) as e:
-            ssh.try_to_run_on_board("root@board", "true")
-        self.assertEqual(str(e.exception), "lost")
 
-    def test_unreachable_board_stops(self):
-        with mock.patch.object(ssh, "SSH", ("sh", "-c", "exit 255")), \
-                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as e:
-            ssh.run_on_board("root@board", "true")
-        self.assertEqual(e.exception.code, 2)
+class TestHelpers(unittest.TestCase):
+    def test_failures(self):
+        self.assertEqual(find_failures(GOOD), [])
+        self.assertEqual(find_failures(BAD), ["unexpected errors: 1"])
+
+    def test_unfinished_script_fails(self):
+        cut = GOOD.replace("=== summary: 0 FAIL\n", "")
+        self.assertEqual(find_failures(cut), ["sloth-target-check.sh did not finish"])
+        self.assertEqual(len(find_failures("")), 1)
+
+    def test_short_report_keeps_only_the_info_of_a_fail(self):
+        text = shorten_report(BAD)
+        self.assertIn("the error line", text)
+        self.assertNotIn("noise", text)
+
+    def test_the_board_gets_one_script_in_the_right_order(self):
+        with mock.patch.object(ssh, "try_to_run_on_board", return_value=(0, GOOD)) as run:
+            run_checks_on_board("root@board", "boot-1")
+        script = run.call_args.kwargs["stdin"].decode()
+        heads = [path.read_text().splitlines()[1] for path in sorted(SECTIONS.iterdir())]
+        self.assertGreater(len(heads), 10)
+        places = [script.index(head) for head in heads]
+        self.assertEqual(places, sorted(places))
+        self.assertLess(script.index("pass() {"), places[1])
+        self.assertTrue(script.endswith("exit $fails\n"))
 
 
 if __name__ == "__main__":

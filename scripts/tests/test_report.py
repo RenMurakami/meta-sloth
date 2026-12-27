@@ -7,7 +7,7 @@ from fake_github import GithubTestCase, git
 from support import run_cli
 
 
-class ReportTest(GithubTestCase):
+class TestReport(GithubTestCase):
     def test_github_refuses_the_result(self):
         hook = self.tmp / "ws.git/hooks/pre-receive"
         hook.parent.mkdir(exist_ok=True)

@@ -17,7 +17,7 @@ VALUES = [(fake_swu.PWHASH, "<password-hash>"), (KEY, "<ssh-key>"),
           ("board.example", "<board>"), ("deerpc", "<pc-name>"), ("ren", "<user>")]
 
 
-class MaskTest(unittest.TestCase):
+class TestMaskPrivateValues(unittest.TestCase):
     def check(self, before, after):
         masked = mask_private_values(before, VALUES)
         self.assertEqual(masked, after)
@@ -66,7 +66,7 @@ class MaskTest(unittest.TestCase):
         self.check(f"cut off {begin}\nMIIabc", "cut off <private-key>")
 
 
-class LeftoversTest(unittest.TestCase):
+class TestFindUnmaskedValues(unittest.TestCase):
     def test_each_sign(self):
         for text, label in ((fake_swu.PWHASH, "password-hash"), ("x$6$ab", "password hash"),
                             ("at 192.168.7.20", "IP address"), ("fe80::1", "IP address"),
@@ -74,7 +74,7 @@ class LeftoversTest(unittest.TestCase):
             self.assertIn(label, find_unmasked_values(text, VALUES), text)
 
 
-class ValuesTest(unittest.TestCase):
+class TestFindPrivateValues(unittest.TestCase):
     def test_read_from_this_pc(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

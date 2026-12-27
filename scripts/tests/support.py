@@ -4,7 +4,9 @@ Run the tests with:  python3 -m unittest discover -s meta-sloth/scripts/tests
 
 The other shared files each stand in for one thing the pipeline works with:
 fake_swu.py (builds), fake_github.py (the workspace and GitHub),
-fake_hawkbit.py (the update server) and fake_board.py (the board).
+fake_hawkbit.py (the update server) and mock_board.py (the board).
+cd_test_case.py puts them together for the tests of cd.  README.md, "Tests",
+says when a name starts with fake_ and when with mock_.
 """
 
 import contextlib

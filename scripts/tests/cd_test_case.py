@@ -3,9 +3,9 @@
 import os
 from unittest import mock
 
-from fake_board import fake_board, state
 from fake_github import GithubTestCase
 from fake_hawkbit import LOGIN, FakeHawkbit
+from mock_board import mock_board, state
 from support import run_cli
 
 NEW, OLD = "build-1", "the-build-before"
@@ -37,6 +37,6 @@ class CdTestCase(GithubTestCase):
 
     def cd(self, *args, states=(state(NEW, 2), state(NEW, 2), state(NEW, 4)), **kw):
         """Run cd; self.calls is what the board was told to do."""
-        with fake_board(states, **kw) as self.calls:
+        with mock_board(states, **kw) as self.calls:
             status, self.text = run_cli("cd", *args)
         return status

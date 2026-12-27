@@ -1,4 +1,4 @@
-"""A board that answers from a script, in place of SSH."""
+"""A board that gives the answers a test tells it, and records what it was told to do."""
 
 import contextlib
 from unittest import mock
@@ -19,9 +19,9 @@ def state(build, boot, health="ok", image="sloth-image", machine="m"):
 
 
 @contextlib.contextmanager
-def fake_board(states, checks=(GATE2_PASS,), installed=True, can_switch=True, log=LOG,
+def mock_board(states, checks=(GATE2_PASS,), installed=True, can_switch=True, log=LOG,
                written=(True,)):
-    """with fake_board(...) as calls: calls lists what the board was told to do.
+    """with mock_board(...) as calls: calls lists what the board was told to do.
 
     states, checks and written (is an update ready to start?) are its answers, in
     order; the last one repeats, and None stands for no connection.

@@ -12,7 +12,7 @@ from sloth_pipeline.tools.swu.read_files_of_rootfs import read_files_of_rootfs
 from sloth_pipeline.tools.swu.read_swu import read_swu
 
 
-class CpioTest(unittest.TestCase):
+class TestSwu(unittest.TestCase):
     def test_members_and_offsets(self):
         data = fake_swu.newc([("a", b"hello"), ("bb", b""), ("ccc", b"x" * 1001)])
         f = io.BytesIO(data)

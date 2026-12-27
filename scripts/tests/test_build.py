@@ -33,7 +33,7 @@ for kind in ("prod", "dev"):
 """
 
 
-class BuildTest(unittest.TestCase):
+class TestBuild(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

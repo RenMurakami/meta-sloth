@@ -14,7 +14,7 @@ from support import run_cli
 from sloth_pipeline.steps.step8_report.print_background_run_info import print_background_run_info
 
 
-class HookTest(GithubTestCase):
+class TestHook(GithubTestCase):
     def push(self, *args):
         """git push as an editor does it: without the settings of the shell.  Its output."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("SLOTH_")}

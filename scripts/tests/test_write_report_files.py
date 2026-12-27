@@ -13,7 +13,7 @@ from sloth_pipeline.tools.github.make_actions_page_url import make_actions_page_
 VALUES = [(fake_swu.PWHASH, "<password-hash>"), ("alice", "<user>")]
 
 
-class WriteFilesTest(unittest.TestCase):
+class TestWriteReportFiles(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

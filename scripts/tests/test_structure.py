@@ -49,7 +49,7 @@ def own_imports(path):
     return [names[1:] for names in imports(path) if names[0] == "sloth_pipeline"]
 
 
-class LayersTest(unittest.TestCase):
+class TestLayers(unittest.TestCase):
     def test_a_layer_uses_only_what_is_below_it(self):
         for layer, allowed in MAY_USE.items():
             for path in files(layer):
@@ -76,7 +76,7 @@ class LayersTest(unittest.TestCase):
                 self.assertEqual(strings, [], path)
 
 
-class OneJobTest(unittest.TestCase):
+class TestOneJob(unittest.TestCase):
     def test_files_stay_small(self):
         for path in files("."):
             self.assertLessEqual(len(path.read_text().splitlines()), MAX_LINES, path)
@@ -111,13 +111,13 @@ class OneJobTest(unittest.TestCase):
             self.assertTrue(ast.get_docstring(ast.parse(path.read_text())), path)
 
 
-class CommandsTest(unittest.TestCase):
+class TestCommands(unittest.TestCase):
     def test_every_command_is_listed(self):
         there = {f"{path.stem}_command" for path in COMMAND_FILES}
         self.assertEqual({command.__name__ for command in commands.COMMANDS}, there)
 
 
-class StepsTest(unittest.TestCase):
+class TestSteps(unittest.TestCase):
     def test_the_numbers_have_no_gap(self):
         numbers = [int(re.match(r"step(\d+)_", name)[1]) for name in STEPS]
         self.assertEqual(numbers, list(range(1, len(STEPS) + 1)))
@@ -128,7 +128,7 @@ class StepsTest(unittest.TestCase):
             self.assertTrue(name in overview and name in README, name)
 
 
-class Gate1ChecksTest(unittest.TestCase):
+class TestGate1Checks(unittest.TestCase):
     def test_every_check_is_listed(self):
         there = {path.stem for path in files("steps/step3_gate1/checks")}
         self.assertEqual({check.__name__ for check in checks.CHECKS}, there)

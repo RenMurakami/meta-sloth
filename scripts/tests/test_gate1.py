@@ -24,43 +24,7 @@ def results_of(tmp, **kw):
     return {r["check"]: r for r in results}, results
 
 
-class HelpersTest(unittest.TestCase):
-    def test_password_state(self):
-        for shadow, result, words in ((b"root:$6$a$b:1::::::\n", "PASS", "set"),
-                                      (b"root:!:1::::::\n", "WARN", "locked"),
-                                      (b"root:*:1::::::\n", "WARN", "locked"),
-                                      (b"root::1::::::\n", "FAIL", "EMPTY"),
-                                      (b"daemon:*:1::::::\n", "FAIL", "no root entry")):
-            image = mock.Mock()
-            image.content.return_value = shadow
-            with self.subTest(shadow):
-                found, detail = check_root_has_password(image)
-                self.assertEqual(found, result)
-                self.assertTrue(detail.startswith(words), detail)
-
-    def test_parse_buildinfo(self):
-        bi = parse_buildinfo(b"Build Configuration:  |\nSLOTH_BUILD_ID = x-1\n"
-                             b"meta-sloth = dev:abc -- modified\nMACHINE = m\n")
-        self.assertEqual(bi, {"SLOTH_BUILD_ID": "x-1", "MACHINE": "m"})
-
-    def test_verdict_and_report(self):
-        results = [{"check": "a", "result": "PASS", "detail": "ok"},
-                   {"check": "b", "result": "WARN", "detail": "hm"}]
-        self.assertEqual(decide_verdict(results), "pass")
-        text = format_report("prod", "sloth-image", results)
-        self.assertTrue(text.endswith("  => PASS (0 FAIL, 1 WARN)\n"))
-        results.append({"check": "c", "result": "FAIL", "detail": "bad"})
-        self.assertEqual(decide_verdict(results), "fail")
-
-    def test_record_writes_report(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with contextlib.redirect_stdout(io.StringIO()) as out:
-                g = run_gate1(None, {}, "dev", "sloth-image-dev", {}, "the archive", Path(tmp))
-            self.assertEqual(g["verdict"], "fail")
-            self.assertEqual((Path(tmp) / "gate1-dev.txt").read_text(), out.getvalue())
-
-
-class Gate1Test(unittest.TestCase):
+class TestGate1(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = self._tmp.name
@@ -181,6 +145,42 @@ class Gate1Test(unittest.TestCase):
             half = {r["check"]: r for r in run_all_checks(files, exp)}
         self.assertResult(same, ".swu size", "PASS")
         self.assertResult(half, ".swu size", "WARN")
+
+
+class TestHelpers(unittest.TestCase):
+    def test_password_state(self):
+        for shadow, result, words in ((b"root:$6$a$b:1::::::\n", "PASS", "set"),
+                                      (b"root:!:1::::::\n", "WARN", "locked"),
+                                      (b"root:*:1::::::\n", "WARN", "locked"),
+                                      (b"root::1::::::\n", "FAIL", "EMPTY"),
+                                      (b"daemon:*:1::::::\n", "FAIL", "no root entry")):
+            image = mock.Mock()
+            image.content.return_value = shadow
+            with self.subTest(shadow):
+                found, detail = check_root_has_password(image)
+                self.assertEqual(found, result)
+                self.assertTrue(detail.startswith(words), detail)
+
+    def test_parse_buildinfo(self):
+        bi = parse_buildinfo(b"Build Configuration:  |\nSLOTH_BUILD_ID = x-1\n"
+                             b"meta-sloth = dev:abc -- modified\nMACHINE = m\n")
+        self.assertEqual(bi, {"SLOTH_BUILD_ID": "x-1", "MACHINE": "m"})
+
+    def test_verdict_and_report(self):
+        results = [{"check": "a", "result": "PASS", "detail": "ok"},
+                   {"check": "b", "result": "WARN", "detail": "hm"}]
+        self.assertEqual(decide_verdict(results), "pass")
+        text = format_report("prod", "sloth-image", results)
+        self.assertTrue(text.endswith("  => PASS (0 FAIL, 1 WARN)\n"))
+        results.append({"check": "c", "result": "FAIL", "detail": "bad"})
+        self.assertEqual(decide_verdict(results), "fail")
+
+    def test_record_writes_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                g = run_gate1(None, {}, "dev", "sloth-image-dev", {}, "the archive", Path(tmp))
+            self.assertEqual(g["verdict"], "fail")
+            self.assertEqual((Path(tmp) / "gate1-dev.txt").read_text(), out.getvalue())
 
 
 if __name__ == "__main__":

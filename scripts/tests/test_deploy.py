@@ -1,4 +1,4 @@
-"""deploy with a fake board: a good update, and each way it can go wrong."""
+"""deploy with a mock board: a good update, and each way it can go wrong."""
 
 import contextlib
 import io
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fake_board import GATE2_FAIL, GATE2_PASS, LOG, fake_board, state
+from mock_board import GATE2_FAIL, GATE2_PASS, LOG, mock_board, state
 from support import run_cli  # also makes sloth_pipeline importable
 from sloth_pipeline.steps.step5_gate2 import run_checks_on_board
 from sloth_pipeline.tools.board import ssh
@@ -20,7 +20,7 @@ BOARD = "sloth_pipeline.tools.board"
 NEW, OLD = "20261226-1000-bbbbbbb", "20261225-1732-aaaaaaa"
 
 
-class DeployTest(unittest.TestCase):
+class TestDeploy(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -48,8 +48,8 @@ class DeployTest(unittest.TestCase):
         return self.pipeline(["deploy", build], states, **kw)
 
     def pipeline(self, argv, states, **kw):
-        """Run a command on a fake board; self.calls is what the board was told to do."""
-        with fake_board(states, **kw) as self.calls:
+        """Run a command on a mock board; self.calls is what the board was told to do."""
+        with mock_board(states, **kw) as self.calls:
             status, self.text = run_cli(*argv)
         return status
 
@@ -178,7 +178,7 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
 
-class InstallTest(unittest.TestCase):
+class TestSendSwu(unittest.TestCase):
     """send_swu() with a local shell in place of ssh."""
 
     def install(self, script, size=9 << 20):
