@@ -1,7 +1,7 @@
 """Rebooting the board."""
 
 from sloth_pipeline.tools.board import ssh
-from sloth_pipeline.tools.board.wait_for_healthy_boot import (
+from sloth_pipeline.tools.board.wait_for_board import (
     find_boot_problem, wait_for_healthy_boot)
 
 

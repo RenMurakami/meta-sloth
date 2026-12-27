@@ -1,4 +1,4 @@
-"""What the board says about itself: what it runs, and what waits for the power-on."""
+"""What the board says about itself: what it runs, what waits for the power-on, its log."""
 
 from sloth_pipeline.common.parse_buildinfo import parse_buildinfo
 from sloth_pipeline.tools.board import ssh
@@ -31,3 +31,10 @@ def is_update_written(board):
     """
     status, _ = ssh.try_to_run_on_board(board, "test -e /data/ota/installed-slot")
     return status == 0
+
+
+def read_board_log(board):
+    """The log of this boot and the state of the slots, as text."""
+    command = ("nvbootctrl dump-slots-info; nvbootctrl -t rootfs dump-slots-info; "
+               "systemctl --failed --no-pager; journalctl -b --no-pager")
+    return ssh.try_to_run_on_board(board, command, timeout=120)[1]

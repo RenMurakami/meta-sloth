@@ -25,7 +25,7 @@ class Settings:
         self.build_dir = self._path("SLOTH_KAS_BUILD_DIR", default_settings.BUILD_DIR)
         # Only for a kas configuration that clones the layers: where to put them.
         kas_work_dir = os.environ.get("SLOTH_KAS_WORK_DIR")
-        self.kas_work_dir = (self.inside_ws(kas_work_dir, "SLOTH_KAS_WORK_DIR")
+        self.kas_work_dir = (self._inside_ws(kas_work_dir, "SLOTH_KAS_WORK_DIR")
                              if kas_work_dir else None)
         self.deploy = self.build_dir / "tmp" / "deploy" / "images" / self.machine
         self.keys = self._path("SLOTH_SSH_AUTHORIZED_KEYS", default_settings.KEYS)
@@ -42,9 +42,9 @@ class Settings:
 
     def _path(self, name, default):
         """The path setting called name."""
-        return self.inside_ws(os.environ.get(name, default), name)
+        return self._inside_ws(os.environ.get(name, default), name)
 
-    def inside_ws(self, value, name):
+    def _inside_ws(self, value, name):
         """Resolve a path setting; it must lie inside the workspace."""
         # Accept the container spelling too (/work/... is the workspace there),
         # since the same variables are exported for kas inside the container.

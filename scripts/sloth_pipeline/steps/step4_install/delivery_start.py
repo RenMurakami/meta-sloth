@@ -1,4 +1,4 @@
-"""Waiting until the board has started the build that was delivered.
+"""The start of a build that was delivered: wait for it, then reach the board.
 
 The board tells hawkBit after the first boot that passed its health gate, or
 after it went back to the old build.
@@ -10,8 +10,11 @@ from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.common.try_three_times import try_three_times
 from sloth_pipeline.config.image_names import IMAGES
 from sloth_pipeline.tools.archive.save_gate_result import save_boot_problem
-from sloth_pipeline.tools.board.board_state import is_update_written
+from sloth_pipeline.tools.board.board_state import (
+    has_passed_health_gate, is_update_written, read_board_state)
 from sloth_pipeline.tools.board.ssh import BoardUnreachable
+from sloth_pipeline.tools.board.wait_for_board import (
+    find_boot_problem, wait_for_healthy_boot)
 from sloth_pipeline.tools.hawkbit.call_hawkbit import HawkbitUnreachable
 from sloth_pipeline.tools.hawkbit.read_update_state import (
     ASSIGNED, FETCHED, NOT_INSTALLED, NOT_STARTED, STARTED, read_update_state)
@@ -38,6 +41,21 @@ def wait_for_start(update, address, archive, build_id):
             shown.add(progress)
         time.sleep(POLL)
     return False
+
+
+def connect_to_started_build(update, address, build_id):
+    """The state of the board; stop unless it runs the build and is healthy."""
+    state, _ = try_three_times(lambda: read_update_state(update), HawkbitUnreachable)
+    if state != STARTED:  # another cd was faster
+        stop_with_error("another build was assigned to the board")
+    now = try_three_times(lambda: read_board_state(address, must_reach=False), BoardUnreachable)
+    if not has_passed_health_gate(now):
+        now = wait_for_healthy_boot(address, None)
+    problem = find_boot_problem(now, build_id, IMAGES["prod"])
+    if problem:
+        stop_with_error(problem)
+    print(f"  slot {now['SLOT']} runs it and passed the health gate")
+    return now
 
 
 def _describe_progress(state, address):

@@ -20,10 +20,10 @@ from sloth_pipeline.common.command_arguments import add_commit_arguments
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step1_checkout.ci_clone import find_commit
 from sloth_pipeline.steps.step1_checkout.find_pushed_branch import find_pushed_branch
-from sloth_pipeline.steps.step4_install.connect_to_started_build import connect_to_started_build
 from sloth_pipeline.steps.step4_install.deliver_with_hawkbit import deliver_with_hawkbit
+from sloth_pipeline.steps.step4_install.delivery_start import (
+    connect_to_started_build, wait_for_start)
 from sloth_pipeline.steps.step4_install.wait_for_ci_build import wait_for_ci_build
-from sloth_pipeline.steps.step4_install.wait_for_start import wait_for_start
 from sloth_pipeline.steps.step7_rollback.run_gates_with_rollback import run_gates_with_rollback
 from sloth_pipeline.steps.step8_report.make_report import make_report
 from sloth_pipeline.steps.step8_report.print_background_run_info import print_background_run_info

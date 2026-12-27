@@ -3,7 +3,7 @@
 from sloth_pipeline.config.program_paths import SCRIPTS_DIR
 from sloth_pipeline.steps.step5_gate2.parse_check_output import SUMMARY
 from sloth_pipeline.tools.board import ssh
-from sloth_pipeline.tools.board.wait_for_connection import wait_for_connection
+from sloth_pipeline.tools.board.wait_for_board import wait_for_connection
 
 # One file per section; the numbers in the names give the order.
 SECTIONS = SCRIPTS_DIR / "board" / "sloth-target-check"

@@ -9,7 +9,7 @@ from mock_board import mock_board, state
 from support import run_cli
 
 NEW, OLD = "build-1", "the-build-before"
-WAIT = "sloth_pipeline.steps.step4_install.wait_for_start"
+WAIT = "sloth_pipeline.steps.step4_install.delivery_start"
 
 
 class CdTestCase(GithubTestCase):
@@ -26,7 +26,7 @@ class CdTestCase(GithubTestCase):
                 mock.patch.dict(os.environ, {"SLOTH_HAWKBIT_URL": self.hawkbit.url,
                                              "SLOTH_HAWKBIT_LOGIN": str(self.login),
                                              "SLOTH_BOARD": "root@board.example"}),
-                mock.patch("sloth_pipeline.tools.board.wait_for_healthy_boot.BOOT_TIMEOUT", 0.2),
+                mock.patch("sloth_pipeline.tools.board.wait_for_board.BOOT_TIMEOUT", 0.2),
                 mock.patch(f"{WAIT}.TIMEOUT", 5)):
             patch.start()
             self.addCleanup(patch.stop)

@@ -10,7 +10,7 @@ from mock_board import GATE2_FAIL, GATE2_PASS, LOG, state
 from sloth_pipeline.commands import cd
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step4_install import wait_for_start
+from sloth_pipeline.steps.step4_install import delivery_start
 from sloth_pipeline.steps.step5_gate2 import run_checks_on_board
 from sloth_pipeline.tools.hawkbit.read_update_state import AFTER_RESTART
 
@@ -146,7 +146,7 @@ class TestCdOnBoard(CdTestCase):
 
 class TestWaitingTimes(unittest.TestCase):
     def test_waits_one_hour(self):
-        self.assertEqual((wait_for_start.TIMEOUT, wait_for_start.POLL), (3600, 15))
+        self.assertEqual((delivery_start.TIMEOUT, delivery_start.POLL), (3600, 15))
 
     def test_a_stall_of_tailscale_fails_no_build(self):
         self.assertGreater(run_checks_on_board.RECONNECT_TIMEOUT, 8 * 60)

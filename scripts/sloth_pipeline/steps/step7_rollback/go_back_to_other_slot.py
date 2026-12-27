@@ -1,11 +1,11 @@
 """Going back to the build in the other slot."""
 
 from sloth_pipeline.tools.archive.save_board_log import save_board_log
-from sloth_pipeline.tools.board.read_board_log import read_board_log
+from sloth_pipeline.tools.board.board_state import read_board_log
 from sloth_pipeline.tools.board.reboot_board import reboot_board
 from sloth_pipeline.tools.board.ssh import BoardUnreachable
 from sloth_pipeline.tools.board.switch_slot import switch_slot
-from sloth_pipeline.tools.board.wait_for_healthy_boot import wait_for_healthy_boot
+from sloth_pipeline.tools.board.wait_for_board import wait_for_healthy_boot
 
 
 def go_back_to_other_slot(address, archive_dir, now):

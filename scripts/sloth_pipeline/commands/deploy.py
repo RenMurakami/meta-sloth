@@ -6,14 +6,14 @@ stays on the board as the fallback.  If a gate fails, the board goes back to it.
 
 from sloth_pipeline.commands.define_command import define_command
 from sloth_pipeline.common.command_arguments import add_build_id_argument
+from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.image_names import IMAGES
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step4_install.check_board_is_ready import check_board_is_ready
 from sloth_pipeline.steps.step4_install.find_swu import find_swu
 from sloth_pipeline.steps.step4_install.install_swu import install_swu
 from sloth_pipeline.steps.step7_rollback.run_gates_with_rollback import run_gates_with_rollback
 from sloth_pipeline.tools.archive.save_gate_result import save_boot_problem
-from sloth_pipeline.tools.board.board_state import read_board_state
+from sloth_pipeline.tools.board.board_state import has_passed_health_gate, read_board_state
 from sloth_pipeline.tools.board.reboot_board import reboot_into_build
 
 
@@ -31,7 +31,9 @@ def deploy_command(args):
     image = IMAGES[args.image]
     swu, machine = find_swu(cfg.archive, args.id, args.image)
     before = read_board_state(address)
-    check_board_is_ready(before, args.id, image, machine)
+    problem = _find_install_problem(before, args.id, image, machine)
+    if problem:
+        stop_with_error(problem)
 
     old = f"{before['SLOTH_BUILD_ID']} ({before['IMAGE_BASENAME']})"
     print(f"Deploy: {image} {args.id}\n"
@@ -53,3 +55,18 @@ def deploy_command(args):
         print(f"\nsloth-pipeline: {args.id}: deploy PASS")
         return 0
     return 1
+
+
+def _find_install_problem(now, build_id, image, machine):
+    """Why this build must not go onto the board now, or None if it can.
+
+    now: from read_board_state().  The build that runs now stays as the fallback.
+    """
+    if now.get("MACHINE") != machine:
+        return f"the board is a {now.get('MACHINE')}, the build is for {machine}"
+    if now.get("SLOTH_BUILD_ID") == build_id and now.get("IMAGE_BASENAME") == image:
+        return f"the board already runs {image} {build_id}; use gate2 to check it"
+    if not has_passed_health_gate(now):
+        return ("the running build has not passed its health gate, so it is no safe "
+                "fallback.  Wait for the boot to finish, or repair the board first")
+    return None

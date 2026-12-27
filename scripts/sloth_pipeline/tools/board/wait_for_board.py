@@ -1,5 +1,6 @@
-"""Waiting for a boot that passed the health gate."""
+"""Waiting for the board: after a lost connection, and for a boot that passed the health gate."""
 
+import contextlib
 import time
 
 from sloth_pipeline.tools.board.board_state import has_passed_health_gate, read_board_state
@@ -9,6 +10,16 @@ from sloth_pipeline.tools.board.ssh import BoardUnreachable
 # about two minutes.  A build that fails the gate is started three times before
 # UEFI goes back to the other slot, and that has to fit in too.
 BOOT_TIMEOUT = 15 * 60
+
+
+def wait_for_connection(board, timeout, poll=5):
+    """Wait until the board can be reached again; return its state.  None: timeout."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with contextlib.suppress(BoardUnreachable):
+            return read_board_state(board, must_reach=False)
+        time.sleep(poll)
+    return None
 
 
 def wait_for_healthy_boot(board, old_boot_id, poll=10):

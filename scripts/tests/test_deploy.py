@@ -31,7 +31,7 @@ class TestDeploy(unittest.TestCase):
         for p in (mock.patch.dict(os.environ, {"SLOTH_ARCHIVE": tmp.name,
                                                "SLOTH_BOARD": "root@board"}),
                   mock.patch("time.sleep"),
-                  mock.patch(f"{BOARD}.wait_for_healthy_boot.BOOT_TIMEOUT", 0.2),
+                  mock.patch(f"{BOARD}.wait_for_board.BOOT_TIMEOUT", 0.2),
                   mock.patch.object(run_checks_on_board, "RECONNECT_TIMEOUT", 0.2)):
             p.start()
             self.addCleanup(p.stop)
