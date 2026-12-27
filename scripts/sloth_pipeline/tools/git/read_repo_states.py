@@ -16,7 +16,21 @@ REPOS = (
 BUILD_INPUTS = ("meta-sloth", "tegra-demo-distro")
 
 
-def read_repo_state(path, untracked):
+def read_workspace_states(ws):
+    """_read_repo_state() of every repository in REPOS that exists, by name."""
+    states = {}
+    for name, rel, untracked in REPOS:
+        state = _read_repo_state(ws / rel, untracked)
+        if state:
+            states[name] = state
+    return states
+
+
+def has_uncommitted_changes(states):
+    return any(states[n]["dirty"] for n in BUILD_INPUTS if n in states)
+
+
+def _read_repo_state(path, untracked):
     """{commit, short, branch, dirty} of one repository, or None if it is not one."""
     if git(path, "rev-parse", "--git-dir") is None:
         return None
@@ -29,17 +43,3 @@ def read_repo_state(path, untracked):
         "branch": git(path, "rev-parse", "--abbrev-ref", "HEAD"),
         "dirty": bool(status),
     }
-
-
-def read_workspace_states(ws):
-    """read_repo_state() of every repository in REPOS that exists, by name."""
-    states = {}
-    for name, rel, untracked in REPOS:
-        state = read_repo_state(ws / rel, untracked)
-        if state:
-            states[name] = state
-    return states
-
-
-def has_uncommitted_changes(states):
-    return any(states[n]["dirty"] for n in BUILD_INPUTS if n in states)

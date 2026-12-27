@@ -17,10 +17,10 @@ def check_root_has_password(image):
         "locked": (WARN, "locked: key login only"),
         "empty": (FAIL, "EMPTY: anyone who reaches the board logs in as root"),
         "missing": (FAIL, "no root entry in /etc/shadow"),
-    }[read_root_password_state(image.content(SHADOW) or b"")]
+    }[_read_root_password_state(image.content(SHADOW) or b"")]
 
 
-def read_root_password_state(shadow):
+def _read_root_password_state(shadow):
     """'set', 'locked', 'empty' or 'missing'.  Never returns the hash."""
     for line in shadow.decode(errors="replace").splitlines():
         fields = line.split(":")

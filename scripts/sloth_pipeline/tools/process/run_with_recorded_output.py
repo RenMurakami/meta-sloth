@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 
-def run_and_keep_output(command, env):
+def run_with_recorded_output(command, env):
     """Run a command and show its output.  Returns (exit status, output); 130 after Ctrl-C."""
     proc = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, errors="replace")

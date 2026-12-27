@@ -11,6 +11,7 @@ from fake_cd import NEW, OLD, WAIT, CdTestCase
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step4_install import wait_for_start
+from sloth_pipeline.steps.step5_gate2 import run_checks_on_board
 from sloth_pipeline.tools.hawkbit.read_update_state import AFTER_RESTART
 
 # The module: commands.cd_command is the function in it.
@@ -40,6 +41,16 @@ class OnBoardTest(CdTestCase):
         self.assertIn("branches: [cd-log]", self.sent(".github/workflows/cd-log.yml", "cd-log"))
         self.assertEqual(self.sent("state"), "success\n")  # that of CI stays
         self.assertEqual(self.build_status(), "verified")
+
+    def test_says_when_to_switch_the_board_off(self):
+        self.hawkbit.board = [("running", "")] + [("retrieved", "")] * 5 + [("finished", "")]
+        self.assertEqual(self.cd(written=[False, False, True, None, True]), 0, self.text)
+        self.assertEqual([line for line in self.text.splitlines() if "board" in line][2:7],
+                         ["  waiting for the board to fetch it",
+                          "  the board is writing it; leave it switched on",
+                          "  written; now switch the board off and on once",
+                          "  the board does not answer: it is off, or it is starting",
+                          "  the board has started it"])
 
     def test_board_is_not_switched_on(self):
         """The yellow dot stays, and a later cd goes on."""
@@ -139,6 +150,9 @@ class OnBoardTest(CdTestCase):
 class WaitTest(unittest.TestCase):
     def test_waits_one_hour(self):
         self.assertEqual((wait_for_start.TIMEOUT, wait_for_start.POLL), (3600, 15))
+
+    def test_a_stall_of_tailscale_fails_no_build(self):
+        self.assertGreater(run_checks_on_board.RECONNECT_TIMEOUT, 8 * 60)
 
 
 if __name__ == "__main__":

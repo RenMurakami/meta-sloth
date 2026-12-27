@@ -10,14 +10,10 @@ SECTIONS = SCRIPTS_DIR / "board" / "sloth-target-check"
 # /tmp on the board is RAM: nothing is left after a reboot.
 ON_BOARD = "/tmp/sloth-target-check.sh"
 # When the connection is lost during the checks: how long to wait for it, and
-# how many times to run the checks at most.
-RECONNECT_TIMEOUT = 5 * 60
+# how many times to run the checks at most.  After a reboot of the board Tailscale
+# has stalled for up to 8 minutes, although the board was healthy.
+RECONNECT_TIMEOUT = 15 * 60
 ATTEMPTS = 3
-
-
-def join_check_files():
-    """The sections as one script."""
-    return b"".join(path.read_bytes() for path in sorted(SECTIONS.glob("*.sh")))
 
 
 def run_checks_on_board(address, boot_id):
@@ -31,7 +27,7 @@ def run_checks_on_board(address, boot_id):
             # The script is stored first and then run without stdin: with
             # `sh -s`, a command that reads stdin would eat the rest of it.
             return ssh.try_to_run_on_board(address, f"cat > {ON_BOARD} && sh {ON_BOARD} </dev/null",
-                                 stdin=join_check_files(), timeout=180)[1]
+                                 stdin=_join_check_files(), timeout=180)[1]
         except ssh.BoardUnreachable as e:
             print(f"  lost the connection: {e}\n"
                   f"  waiting up to {RECONNECT_TIMEOUT // 60} minutes for it "
@@ -43,6 +39,11 @@ def run_checks_on_board(address, boot_id):
             return _no_result("the board rebooted during the checks")
         print("  connected again, still the same boot: starting over")
     return _no_result(f"the connection was lost {ATTEMPTS} times")
+
+
+def _join_check_files():
+    """The sections as one script."""
+    return b"".join(path.read_bytes() for path in sorted(SECTIONS.glob("*.sh")))
 
 
 def _no_result(reason):

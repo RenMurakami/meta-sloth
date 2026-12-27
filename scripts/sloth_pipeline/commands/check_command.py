@@ -13,11 +13,11 @@ from sloth_pipeline.tools.archive.build_json import load_build_json, save_build_
 from sloth_pipeline.tools.archive.set_build_status import set_build_status, set_gate1_result
 
 
-def add_check_arguments(parser):
+def _add_check_arguments(parser):
     add_build_id_argument(parser)
 
 
-@define_command("check", "run Gate 1 again on an archived build", arguments=add_check_arguments)
+@define_command("check", "run Gate 1 again on an archived build", arguments=_add_check_arguments)
 def check_command(args):
     cfg = Settings()
     directory = cfg.archive / args.id

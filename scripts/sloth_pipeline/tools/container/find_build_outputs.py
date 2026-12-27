@@ -1,7 +1,7 @@
 """Where a build leaves its files."""
 
 
-def build_output_paths(cfg, image):
+def find_build_outputs(cfg, image):
     """The files one image's build leaves in the deploy directory, by key."""
     base = f"{image}-{cfg.machine}"
     return {

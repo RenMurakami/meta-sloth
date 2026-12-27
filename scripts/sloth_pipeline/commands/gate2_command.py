@@ -7,15 +7,15 @@ board runs: gate2-<kind>.txt and the "gate2" part of build.json.
 from sloth_pipeline.commands.define_command import define_command
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step5_gate2.run_gate2 import run_gate2
-from sloth_pipeline.tools.board.read_board_state import read_board_state
+from sloth_pipeline.tools.board.board_state import read_board_state
 
 
-def add_gate2_arguments(parser):
+def _add_gate2_arguments(parser):
     parser.add_argument("id", nargs="?", help="fail unless the board runs this build")
 
 
 @define_command("gate2", "check the build that runs on the board now",
-                arguments=add_gate2_arguments)
+                arguments=_add_gate2_arguments)
 def gate2_command(args):
     cfg = Settings()
     address = cfg.need_board()

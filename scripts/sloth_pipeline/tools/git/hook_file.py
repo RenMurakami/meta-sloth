@@ -13,9 +13,9 @@ def find_hook_path(repo):
 
 
 def read_installed_branches(path):
-    """The branches that start CI: [] without a hook.  Stop if the hook is not ours."""
+    """(branches that start CI, branches that start CD).  Stop if the hook is not ours."""
     if not path.exists():
-        return []
+        return [], []
     branches = read_branches_of_hook(path.read_text())
     if branches is None:
         stop_with_error(f"{path} exists and is not from sloth-pipeline; it was not changed")

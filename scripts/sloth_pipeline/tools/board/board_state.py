@@ -1,4 +1,4 @@
-"""What the board runs now."""
+"""What the board says about itself: what it runs, and what waits for the power-on."""
 
 from sloth_pipeline.common.parse_buildinfo import parse_buildinfo
 from sloth_pipeline.tools.board import ssh
@@ -17,3 +17,12 @@ def read_board_state(board, must_reach=True):
     run = ssh.run_on_board if must_reach else ssh.try_to_run_on_board
     _, text = run(board, STATE_COMMAND)
     return parse_buildinfo(text.encode())
+
+
+def is_update_written(board):
+    """True once the board has written an update from hawkBit and waits for the power-on.
+
+    sloth-ota-installed makes the file when the update is complete.
+    """
+    status, _ = ssh.try_to_run_on_board(board, "test -e /data/ota/installed-slot")
+    return status == 0

@@ -7,7 +7,7 @@ from sloth_pipeline.commands.define_command import define_command
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step6_gate4.run_gate4 import run_gate4
-from sloth_pipeline.tools.board.read_board_state import read_board_state
+from sloth_pipeline.tools.board.board_state import read_board_state
 
 
 @define_command("gate4", "reboot the board and check it again")

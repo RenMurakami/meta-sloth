@@ -3,7 +3,7 @@
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.common.try_three_times import try_three_times
 from sloth_pipeline.config.image_names import IMAGES
-from sloth_pipeline.tools.board.read_board_state import read_board_state
+from sloth_pipeline.tools.board.board_state import read_board_state
 from sloth_pipeline.tools.board.ssh import BoardUnreachable
 from sloth_pipeline.tools.board.wait_for_healthy_boot import (
     find_boot_problem, wait_for_healthy_boot)

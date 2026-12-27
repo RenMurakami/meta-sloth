@@ -8,7 +8,7 @@ from pathlib import Path
 import fake_swu  # also makes sloth_pipeline importable
 from sloth_pipeline.steps.step8_report.make_report import TITLES, make_report
 from sloth_pipeline.steps.step8_report.write_report_files import WORKFLOWS, write_report_files
-from sloth_pipeline.tools.github.actions_page_url import actions_page_url
+from sloth_pipeline.tools.github.make_actions_page_url import make_actions_page_url
 
 VALUES = [(fake_swu.PWHASH, "<password-hash>"), ("alice", "<user>")]
 
@@ -72,8 +72,8 @@ class WriteFilesTest(unittest.TestCase):
         page = "https://github.com/o/r/actions?query=branch%3Aci-log"
         for url in ("https://github.com/o/r.git", "https://github.com/o/r",
                     "git@github.com:o/r.git"):
-            self.assertEqual(actions_page_url(url, "ci-log"), page)
-        self.assertEqual(actions_page_url("/tmp/r.git", "ci-log"), "branch ci-log")
+            self.assertEqual(make_actions_page_url(url, "ci-log"), page)
+        self.assertEqual(make_actions_page_url("/tmp/r.git", "ci-log"), "branch ci-log")
 
 
 if __name__ == "__main__":

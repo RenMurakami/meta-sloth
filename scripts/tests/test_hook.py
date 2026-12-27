@@ -1,12 +1,17 @@
-"""hook: which pushes start CI, and which files it leaves alone."""
+"""hook: which pushes start CI or CD, and which files it leaves alone."""
 
+import contextlib
+import io
 import os
 import subprocess
 import time
 import unittest
+from unittest import mock
 
 from fake_github import GithubTestCase, git
+from fake_hawkbit import LOGIN, FakeHawkbit
 from support import run_cli
+from sloth_pipeline.steps.step8_report.print_background_run_info import print_background_run_info
 
 
 class HookTest(GithubTestCase):
@@ -17,6 +22,15 @@ class HookTest(GithubTestCase):
                            capture_output=True, text=True)
         return r.stdout + r.stderr
 
+    def wait_for_result(self, name, title=""):
+        """The log of a run in the background, once it has sent its result."""
+        for _ in range(400):
+            log = (self.tmp / name).read_text()
+            if "result on GitHub" in log[max(log.find(title), 0):] and title in log:
+                break
+            time.sleep(0.1)
+        return log
+
     def test_push_starts_ci(self):
         self.assertIn("starts nothing", run_cli("hook")[1])
         self.assertIn("to dev or feature/x starts CI",
@@ -24,13 +38,42 @@ class HookTest(GithubTestCase):
         self.commit()
         out = self.push()
         self.assertIn("CI of dev runs in the background", out)
-        log = self.tmp / "ci.log"
-        for _ in range(200):
-            if "result on GitHub" in log.read_text():
-                break
-            time.sleep(0.1)
-        self.assertEqual((self.sent("commit") or "").strip(), self.head(self.ws), log.read_text())
-        self.assertIn("the build ran", log.read_text())
+        log = self.wait_for_result("ci.log")
+        self.assertEqual((self.sent("commit") or "").strip(), self.head(self.ws), log)
+        self.assertIn("the build ran", log)
+
+    def test_push_of_main_starts_cd(self):
+        """Also in the same push as dev: CD waits for the build of CI."""
+        hawkbit = FakeHawkbit()
+        self.addCleanup(hawkbit.stop)
+        hawkbit.board = [("error", "Image invalid")]  # the shortest way to an end
+        (self.tmp / "login").write_text("HAWKBIT_USER={}\nHAWKBIT_PASSWORD={}\n".format(*LOGIN))
+        self.assertEqual(run_cli("hook", "dev", "--cd", "main")[0], 2)  # no SLOTH_BOARD
+        with mock.patch.dict(os.environ, {"SLOTH_BOARD": "root@board.example",
+                                          "SLOTH_HAWKBIT_URL": hawkbit.url,
+                                          "SLOTH_HAWKBIT_LOGIN": str(self.tmp / "login")}):
+            out = run_cli("hook", "dev", "--cd", "main")[1]
+        self.assertIn("to dev starts CI\n", out)
+        self.assertIn("to main starts CD\n", out)
+        self.assertEqual(run_cli("hook")[1], out)
+        self.commit()
+        git(self.ws, "branch", "main")
+        (self.tmp / "sloth-cd.log").write_text("the run before\n")
+        out = self.push("origin", "main", "dev")
+        self.assertIn("CI of dev runs in the background", out)
+        self.assertIn("CD of main runs in the background", out)
+        log = self.wait_for_result("sloth-cd.log", "build-1: FAIL")
+        self.assertIn("Delivery: sloth-image build-1 to sloth-01", log)
+        self.assertNotIn("the run before", log)
+        self.assertEqual(len(hawkbit.assigned), 1)
+        self.assertEqual(self.sent("commit", "cd-log").strip(), self.head(self.ws))
+
+    def test_says_how_to_follow_a_run(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            print_background_run_info(self.ws, "cd", "main", "an hour", "/x/sloth-cd.log", 4711)
+        self.assertEqual([line.split(maxsplit=1)[1] for line in out.getvalue().splitlines()],
+                         ["CD of main runs in the background (an hour)", "branch cd-log",
+                          "tail -f /x/sloth-cd.log", "kill -INT -- -4711"])
 
     def test_what_does_not_start_ci(self):
         run_cli("hook", "dev")
@@ -66,6 +109,17 @@ class HookTest(GithubTestCase):
     def test_hook_with_a_bad_branch_name(self):
         for name in ("a b", "$(id)", "a;b", "..", "a)b"):
             self.assertEqual(run_cli("hook", name)[0], 2, name)
+        with mock.patch.dict(os.environ, {"SLOTH_BOARD": "root@board.example"}):
+            self.assertEqual(run_cli("hook", "--cd", "$(id)")[0], 2)
+            self.assertEqual(run_cli("hook", "dev", "--cd", "dev")[0], 2)
+
+    def test_hook_from_before_cd(self):
+        """Its first line has only the branches of CI."""
+        run_cli("hook", "dev", "feature/x")
+        path = self.ws / ".git/hooks/reference-transaction"
+        self.assertIn('Made by "sloth-pipeline hook dev feature/x"; run', path.read_text())
+        self.assertIn("to dev or feature/x starts CI", run_cli("hook")[1])
+        self.assertNotIn("CD", run_cli("hook")[1])
 
 
 if __name__ == "__main__":

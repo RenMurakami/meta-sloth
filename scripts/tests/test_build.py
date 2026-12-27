@@ -1,5 +1,6 @@
 """build, check and list with a fake build container: what ends up in the archive."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -108,6 +109,9 @@ class BuildTest(unittest.TestCase):
                           (directory / f"gate1-{kind}.txt").read_text())
         sums = (directory / "SHA256SUMS").read_text().splitlines()
         self.assertEqual(len(sums), 6)
+        for line in sums:
+            sha256, name = line.split("  ")
+            self.assertEqual(sha256, hashlib.sha256((directory / name).read_bytes()).hexdigest())
         call = (self.ws / "container-call").read_text()
         self.assertIn("KAS_BUILD_DIR=/work/build-sloth ", call)
         self.assertIn("--target sloth-image-swupdate --target sloth-image-dev-swupdate", call)

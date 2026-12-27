@@ -13,11 +13,11 @@ from sloth_pipeline.steps.step2_build.save_build_outputs import save_build_outpu
 from sloth_pipeline.steps.step3_gate1.run_gate1 import run_gate1
 from sloth_pipeline.tools.archive.add_build import move_into_archive
 from sloth_pipeline.tools.archive.set_build_status import FAILED, set_build_status, set_gate1_result
-from sloth_pipeline.tools.container.build_output_paths import build_output_paths
+from sloth_pipeline.tools.container.find_build_outputs import find_build_outputs
 from sloth_pipeline.tools.container.run_kas_in_container import run_kas_in_container
 
 
-def add_build_arguments(parser):
+def _add_build_arguments(parser):
     parser.add_argument("--image", choices=("both", "prod", "dev"), default="both",
                         help="which image(s) to build (default: both)")
     parser.add_argument("--tegraflash", action="store_true",
@@ -25,7 +25,7 @@ def add_build_arguments(parser):
                              "for a release or a full reflash")
 
 
-@define_command("build", "build, run Gate 1 and archive", arguments=add_build_arguments)
+@define_command("build", "build, run Gate 1 and archive", arguments=_add_build_arguments)
 def build_command(args):
     cfg = Settings()
     check_build_inputs(cfg)
@@ -57,7 +57,7 @@ def build_command(args):
     for kind in kinds:
         print()
         img = build["images"][kind] = {"image": IMAGES[kind]}
-        outputs = build_output_paths(cfg, IMAGES[kind])
+        outputs = find_build_outputs(cfg, IMAGES[kind])
         set_gate1_result(img, run_gate1(cfg, build, kind, IMAGES[kind], outputs,
                                         "the deploy directory", stage))
         sums += save_build_outputs(outputs, stage, img, args.tegraflash)

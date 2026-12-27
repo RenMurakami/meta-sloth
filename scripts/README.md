@@ -103,7 +103,7 @@ $S build --image prod --tegraflash  # also keep the flash bundle (release, full 
 $S ci                               # build what is on GitHub, show the result there
 $S cd dev                           # deliver the build of ci to the board, through hawkBit
 $S report <ID>                      # send the result of a CI build to GitHub again
-$S hook dev                         # from now on, a push of dev starts ci by itself
+$S hook dev --cd main               # from now on, a push of dev starts ci, one of main cd
 $S list                             # one line per archived build
 $S check <ID>                       # Gate 1 again on an archived build
 $S deploy <ID>                      # install its sloth-image on the board, Gates 2 and 4
@@ -116,8 +116,8 @@ $S rollback                         # go back to the build in the other slot
 |---|---|
 | `build [--image both\|prod\|dev] [--tegraflash]` | Build, Gate 1, archive. `--image` defaults to `both`. `--tegraflash` also archives the tegraflash bundle (about 2.5 GB per image). |
 | `ci [commit] [--once] [--background]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there, then show the result on GitHub Actions. Default: the current branch, which must be pushed. `--once` skips a commit that CI has built already. `--background` returns at once and implies `--once`. See [CI](#ci). |
-| `cd [commit]` | Give the build that passed `ci` to the board through hawkBit, wait until the board has started it, and run Gates 2 and 4. It builds nothing. Default: the current branch, which must be pushed. See [CD](#cd). |
-| `hook [branch ...] [--remove]` | Start `ci` by itself after a push of these workspace branches. Without a branch it shows the present setting. See [CI after a push](#ci-after-a-push). |
+| `cd [commit] [--background]` | Give the build that passed `ci` to the board through hawkBit, wait until the board has started it, and run Gates 2 and 4. It builds nothing. Default: the current branch, which must be pushed. `--background` returns at once. See [CD](#cd). |
+| `hook [branch ...] [--cd branch ...] [--remove]` | Start `ci`, or `cd` for the branches after `--cd`, by itself after a push of these workspace branches. Without a branch it shows the present setting. See [CI and CD after a push](#ci-and-cd-after-a-push). |
 | `report <ID> [--preview DIR]` | Send the result of an archived build to GitHub Actions again. With `--preview` it sends nothing and writes the files into `DIR`. |
 | `check <ID>` | Run Gate 1 again on an archived build, after Gate 1 itself changed. It rewrites `gate1-*.txt` and the Gate 1 results in `build.json`. |
 | `deploy <ID> [--image prod\|dev]` | Install an archived build on the board named by `SLOTH_BOARD`, reboot into it and run Gates 2 and 4. `--image` defaults to `prod`. See [Deploy](#deploy). |
@@ -188,29 +188,6 @@ The result travels as a commit on the branch `ci-log`. Each result replaces the
 one before, so the branch never grows; the Actions page keeps the older runs for
 90 days. Do not merge that branch.
 
-### CI after a push
-
-```bash
-sloth-pipeline hook dev
-```
-
-After that, a `git push` of the workspace's `dev` starts two things. GitHub runs
-its light check (`.github/workflows/pipeline-unit-test.yml` of the workspace), and this PC
-runs `ci --background`. The push itself does not wait for either of them, and a
-failed CI does not undo it.
-
-- The push prints where the log is and how to stop the run. The PC must stay on
-  until the run ends.
-- Push meta-sloth before the workspace. Otherwise CI cannot get the commit, and
-  shows that as a failure on GitHub.
-- Pushes during a run wait for their turn. Then only the newest commit is built.
-- A refused push starts nothing. Neither does a fetch of somebody else's work.
-
-`hook` writes the file `.git/hooks/reference-transaction` of the workspace. It
-stores the `SLOTH_*` settings of your shell in it, because an editor that pushes
-may not have them. Run `hook` again after changing one. The file is not on
-GitHub, so every clone needs its own. `hook --remove` deletes it.
-
 ### CD
 
 `sloth-pipeline cd` gives the board the build that passed CI, the way an update
@@ -225,8 +202,9 @@ bench, over SSH.
    the build ID as version) and assigns it to the board. The commit on GitHub
    gets a yellow dot: delivered, but not started yet.
 2. **Start.** The board fetches the build by itself, writes it into the other slot
-   and starts it at the next power-on. `cd` waits up to one hour until the board
-   tells hawkBit how that went. If the board could not start the build, it is back
+   and starts it at the next power-on. `cd` says when the build is written, so
+   that you can switch the board off and on. It waits up to one hour until the
+   board tells hawkBit how that went. If the board could not start the build, it is back
    on the old one already.
 3. **Gate 2 and Gate 4,** over SSH, as in [Deploy](#deploy). Gate 4 reboots the
    board. If one fails, `cd` saves the board's log and goes back to the old build.
@@ -249,7 +227,40 @@ Each delivery adds about 1 GB to the disk of hawkBit, and hawkBit takes 20 GB in
 all (its setting `maxArtifactStorage`). Delete old distribution sets and software
 modules there from time to time.
 
+`cd` and its checks run from your workspace, not from the commit that is delivered.
+
 The result travels on the branch `cd-log`, as that of CI does on `ci-log`.
+
+### CI and CD after a push
+
+```bash
+sloth-pipeline hook dev --cd main
+```
+
+After that, a `git push` of the workspace starts more:
+
+| Push of | On GitHub | On this PC |
+|---|---|---|
+| `dev` | the light check (`.github/workflows/pipeline-unit-test.yml` of the workspace) | `ci --background` |
+| `main` | nothing | `cd --background` |
+
+The push itself does not wait for them, and a failure does not undo it.
+
+- The push prints where the log is and how to stop the run. The PC must stay on
+  until the run ends.
+- Push meta-sloth before the workspace. Otherwise CI cannot get the commit, and
+  shows that as a failure on GitHub.
+- Pushes of `dev` during a CI run wait for their turn. Then only the newest commit
+  is built.
+- `dev` and `main` can go in one push: CD waits for the build of CI.
+- After a push of `main`, look into the log: it says when the board has the
+  build and can be switched off and on.
+- A refused push starts nothing. Neither does a fetch of somebody else's work.
+
+`hook` writes the file `.git/hooks/reference-transaction` of the workspace. It
+stores the `SLOTH_*` settings of your shell in it, because an editor that pushes
+may not have them. Run `hook` again after changing one. The file is not on
+GitHub, so every clone needs its own. `hook --remove` deletes it.
 
 ### Build ID
 
@@ -364,7 +375,7 @@ Gate 2 checks a running board. It joins the files of
 board's `/tmp`, runs it and fails on any FAIL line, or if the script does not reach its end. Run it
 after the boot has finished.
 
-If the connection is lost during the checks, Gate 2 waits up to 5 minutes for it
+If the connection is lost during the checks, Gate 2 waits up to 15 minutes for it
 and starts over. It fails if the connection stays away, or if the board rebooted
 meanwhile. A board that cannot be reached cannot be rolled back either: it stays
 on the new build until `rollback` can reach it.
@@ -396,11 +407,11 @@ The code is made of functions, not of classes. These principles shape it:
 | Principle | Here |
 |---|---|
 | **Do one thing.** "Make each program do one thing well" ([McIlroy, Pinson and Tague, 1978](https://danluu.com/mcilroy-unix/)) | One file does one job, and its first line says which. |
-| **Names that say it, and only once.** "Use Intention-Revealing Names", "Use Searchable Names" (Robert C. Martin, *Clean Code*, chapter 2) | A name says what is done to what: `copy_secrets`, `check_root_has_password`. The file has the same name. No two functions share a name, so a search or an error leads to one place. |
+| **Names that say it, and only once.** "Use Intention-Revealing Names", "Use Searchable Names" (Robert C. Martin, *Clean Code*, chapter 2). The form is that of [PEP 8](https://peps.python.org/pep-0008/#naming-conventions): lowercase words joined with `_`, and short names for files | A name says what is done to what: `copy_secrets`, `check_root_has_password`. The file has the same name. A question with a yes or no answer starts with `is_` or `has_`, like `is_update_written`. The `if` is where it is asked, not in a name. No two functions share a name, so a search or an error leads to one place. |
 | **Functional core, imperative shell.** Decide in functions that only compute; read, write and start programs in a thin layer around them ([Gary Bernhardt](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell)) | `load_image_data.py` reads the `.swu`; the files in `checks/` only judge what it read. `make_kas_command.py` makes the command; `run_kas_in_container.py` runs it. |
 | **Hide one decision per module.** A decision that may change is known in one place only ([Parnas, 1972](https://cse.sc.edu/~mgv/csce330f24/ParnasCriteria.pdf)) | Only `tools/archive/` knows `build.json`. Only `tools/board/` knows SSH and `nvbootctrl`. |
 | **High cohesion, low coupling.** What belongs together lies together, and the parts know little of each other ([Stevens, Myers and Constantine, 1974](https://dblp.uni-trier.de/rec/journals/ibmsj/StevensMC74.html)) | One folder per step. Values are passed as arguments; there is no global state. |
-| **Not smaller than one job.** Small parts "taken to the extreme" are hard to follow too ([Ousterhout, lecture notes](https://web.stanford.edu/~ouster/cgi-bin/cs190-winter18/lecture.php?topic=modularDesign)) | Two functions that only make sense together stay in one file. |
+| **Not smaller than one job.** Small parts "taken to the extreme" are hard to follow too ([Ousterhout, lecture notes](https://web.stanford.edu/~ouster/cgi-bin/cs190-winter18/lecture.php?topic=modularDesign)). "Place related classes and top-level functions together in a module" ([Google](https://google.github.io/styleguide/pyguide.html#316-naming)) | A part gets its own file if it changes for another reason, if two places use it, or if it hides how to use something outside the program. Otherwise it stays a `_function` in the file that uses it. |
 
 There are three layers. Each one uses only the layers below it.
 
@@ -421,8 +432,8 @@ There are three layers. Each one uses only the layers below it.
 
 [`tests/test_structure.py`](tests/test_structure.py) checks the rules: the
 layers, no step uses a later one, a check of Gate 1 reads nothing by itself, a file
-with one function has its name, no two functions have the same name, no file has
-more than 120 lines.
+with one function has its name, no two functions have the same name, no name holds
+a condition, no file has more than 120 lines.
 
 ### Tests
 

@@ -5,7 +5,7 @@ from unittest import mock
 
 import support  # noqa: F401 - makes sloth_pipeline importable
 from sloth_pipeline.tools.board import ssh
-from sloth_pipeline.tools.board.read_board_state import STATE_COMMAND
+from sloth_pipeline.tools.board.board_state import STATE_COMMAND
 
 GATE2_PASS = "PASS  swupdate runs: active\n=== summary: 0 FAIL\n"
 GATE2_FAIL = "FAIL  no failed units\n=== summary: 1 FAIL\n"
@@ -19,13 +19,14 @@ def state(build, boot, health="ok", image="sloth-image", machine="m"):
 
 
 @contextlib.contextmanager
-def fake_board(states, checks=(GATE2_PASS,), installed=True, can_switch=True, log=LOG):
+def fake_board(states, checks=(GATE2_PASS,), installed=True, can_switch=True, log=LOG,
+               written=(True,)):
     """with fake_board(...) as calls: calls lists what the board was told to do.
 
-    states and checks are its answers, in order; the last one repeats, and None
-    stands for no connection.
+    states, checks and written (is an update ready to start?) are its answers, in
+    order; the last one repeats, and None stands for no connection.
     """
-    calls, states, checks = [], list(states), list(checks)
+    calls, states, checks, written = [], list(states), list(checks), list(written)
 
     def try_run(address, command, stdin=b"", timeout=60):
         if command == STATE_COMMAND:
@@ -33,6 +34,11 @@ def fake_board(states, checks=(GATE2_PASS,), installed=True, can_switch=True, lo
             if now is None:
                 raise ssh.BoardUnreachable("down")
             return 0, now
+        if "installed-slot" in command:
+            ready = written.pop(0) if len(written) > 1 else written[0]
+            if ready is None:
+                raise ssh.BoardUnreachable("down")
+            return (0 if ready else 1), ""
         if "set-active-boot-slot" in command:
             calls.append("switch " + command.split("set-active-boot-slot ")[1][0])
             return (0 if can_switch else 1), ""

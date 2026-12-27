@@ -19,14 +19,14 @@ from sloth_pipeline.tools.archive.build_json import load_build_json
 from sloth_pipeline.tools.git.run_git import git
 
 
-def add_report_arguments(parser):
+def _add_report_arguments(parser):
     add_build_id_argument(parser)
     parser.add_argument("--preview", metavar="DIR",
                         help="send nothing; write what would be sent into the new directory DIR")
 
 
 @define_command("report", "show the result of an archived build on GitHub Actions",
-                arguments=add_report_arguments)
+                arguments=_add_report_arguments)
 def report_command(args):
     cfg = Settings()
     build = load_build_json(cfg.archive, args.id)

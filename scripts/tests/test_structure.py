@@ -22,6 +22,8 @@ MAY_USE = {
     "config": {"common"},
     "common": set(),
 }
+# A name is a verb and its object.  A condition belongs into the docstring.
+NOT_IN_NAMES = {"if", "unless", "when", "or", "and"}
 # A file with more lines most likely does more than one job.
 MAX_LINES = 120
 
@@ -91,6 +93,13 @@ class OneJobTest(unittest.TestCase):
                      if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name[0] != "_"]
             if len(names) == 1:
                 self.assertEqual(path.stem, names[0], path)
+
+    def test_names_hold_no_condition(self):
+        for path in PACKAGE.rglob("*.py"):
+            names = [node.name for node in ast.walk(ast.parse(path.read_text()))
+                     if isinstance(node, (ast.FunctionDef, ast.ClassDef))]
+            for name in [path.stem, *names]:
+                self.assertFalse(NOT_IN_NAMES & set(name.split("_")), f"{path}: {name}")
 
     def test_every_file_says_what_its_job_is(self):
         for path in PACKAGE.rglob("*.py"):

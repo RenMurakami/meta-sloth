@@ -12,19 +12,19 @@ from sloth_pipeline.steps.step4_install.check_board_is_ready import check_board_
 from sloth_pipeline.steps.step4_install.find_swu import find_swu
 from sloth_pipeline.steps.step4_install.install_swu import install_swu
 from sloth_pipeline.steps.step4_install.reboot_into_new_build import reboot_into_new_build
-from sloth_pipeline.steps.step7_rollback.run_gates_or_go_back import run_gates_or_go_back
+from sloth_pipeline.steps.step7_rollback.run_gates_with_rollback import run_gates_with_rollback
 from sloth_pipeline.tools.archive.save_gate_result import save_gate_result
-from sloth_pipeline.tools.board.read_board_state import read_board_state
+from sloth_pipeline.tools.board.board_state import read_board_state
 
 
-def add_deploy_arguments(parser):
+def _add_deploy_arguments(parser):
     add_build_id_argument(parser)
     parser.add_argument("--image", choices=("prod", "dev"), default="prod",
                         help="which image to install (default: prod)")
 
 
 @define_command("deploy", "install an archived build on the board, then run Gates 2 and 4",
-                arguments=add_deploy_arguments)
+                arguments=_add_deploy_arguments)
 def deploy_command(args):
     cfg = Settings()
     address = cfg.need_board()
@@ -48,7 +48,7 @@ def deploy_command(args):
         print(f"\nsloth-pipeline: {args.id}: deploy FAIL: {problem}")
         return 1
     print(f"  slot {after['SLOT']} runs it and passed the health gate")
-    parts = run_gates_or_go_back(address, cfg.archive, after)
+    parts = run_gates_with_rollback(address, cfg.archive, after)
     if all(passed for passed, _ in parts.values()):
         print(f"\nsloth-pipeline: {args.id}: deploy PASS")
         return 0

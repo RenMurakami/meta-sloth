@@ -2,12 +2,14 @@
 
 import json
 import os
+import shutil
 import threading
 import unittest
 from unittest import mock
 
 from fake_cd import CdTestCase
 from fake_github import git
+from support import run_cli
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
 
@@ -43,6 +45,18 @@ class DeliveryTest(CdTestCase):
         self.assertIn("assigned to the board before", self.text)
         self.assertEqual((self.hawkbit.uploads, len(self.hawkbit.modules),
                           len(self.hawkbit.sets), len(self.hawkbit.assigned)), (1, 1, 1, 1))
+
+    def test_waits_for_a_ci_run_that_begins_later(self):
+        """After a push of dev and main together, or behind another CI run."""
+        shutil.rmtree(self.tmp / "archive/build-1")
+
+        def pause(_):
+            self.sleep.side_effect = None
+            run_cli("ci")
+        self.sleep.side_effect = pause
+        self.assertEqual(self.cd(), 0, self.text)
+        self.assertEqual(self.sleep.call_args_list[0], mock.call(10))
+        self.assertIn("Build: build-1 passed CI", self.text)
 
     def test_waits_for_a_ci_run(self):
         ci_run = allow_only_one_run(Settings().ci_lock)

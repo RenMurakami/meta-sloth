@@ -6,7 +6,14 @@ import sys
 from sloth_pipeline.commands import COMMANDS
 
 
-def make_parser():
+def main(argv=None):
+    args = _make_parser().parse_args(argv)
+    # Progress shows up at once, also when the output goes to a file or tee.
+    sys.stdout.reconfigure(line_buffering=True)
+    return args.run_command(args)
+
+
+def _make_parser():
     p = argparse.ArgumentParser(
         prog="sloth-pipeline",
         description="Build, check, archive and deploy Sloth builds.",
@@ -19,10 +26,3 @@ def make_parser():
         command.add_arguments(c)
         c.set_defaults(run_command=command)
     return p
-
-
-def main(argv=None):
-    args = make_parser().parse_args(argv)
-    # Progress shows up at once, also when the output goes to a file or tee.
-    sys.stdout.reconfigure(line_buffering=True)
-    return args.run_command(args)

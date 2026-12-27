@@ -6,7 +6,7 @@ from sloth_pipeline.steps.step6_gate4.run_gate4 import run_gate4
 from sloth_pipeline.steps.step7_rollback.go_back_to_other_slot import go_back_to_other_slot
 
 
-def run_gates_or_go_back(address, archive, now):
+def run_gates_with_rollback(address, archive, now):
     """Run Gate 2, then Gate 4.  now is the board's state, from read_board_state().
 
     Return {part: (passed, log)}, as make_report() takes it.  The build is good

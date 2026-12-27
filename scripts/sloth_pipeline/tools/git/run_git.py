@@ -15,7 +15,7 @@ def git(repo, *args, binary=False):
     return r.stdout if binary else r.stdout.strip()
 
 
-def git_or_stop(*args, problem=""):
+def run_required_git(*args, problem=""):
     """Run git; stop with its message if it fails.  Never ask for a password."""
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     if subprocess.run(["git", *args], env=env, stdin=subprocess.DEVNULL).returncode:

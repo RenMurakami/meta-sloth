@@ -2,7 +2,7 @@
 
 import time
 
-from sloth_pipeline.tools.board.read_board_state import read_board_state
+from sloth_pipeline.tools.board.board_state import read_board_state
 from sloth_pipeline.tools.board.ssh import BoardUnreachable
 
 # From a reboot to a boot that passed the health gate.  A healthy build needs

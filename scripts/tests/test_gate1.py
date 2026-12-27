@@ -5,12 +5,13 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import fake_swu  # also makes sloth_pipeline importable
 from sloth_pipeline.common.parse_buildinfo import parse_buildinfo
 from sloth_pipeline.steps.step3_gate1.check_results import decide_verdict
 from sloth_pipeline.steps.step3_gate1.checks.check_root_has_password import (
-    read_root_password_state)
+    check_root_has_password)
 from sloth_pipeline.steps.step3_gate1.format_report import format_report
 from sloth_pipeline.steps.step3_gate1.run_all_checks import run_all_checks
 from sloth_pipeline.steps.step3_gate1.run_gate1 import run_gate1
@@ -25,11 +26,17 @@ def results_of(tmp, **kw):
 
 class HelpersTest(unittest.TestCase):
     def test_password_state(self):
-        self.assertEqual(read_root_password_state(b"root:$6$a$b:1::::::\n"), "set")
-        self.assertEqual(read_root_password_state(b"root:!:1::::::\n"), "locked")
-        self.assertEqual(read_root_password_state(b"root:*:1::::::\n"), "locked")
-        self.assertEqual(read_root_password_state(b"root::1::::::\n"), "empty")
-        self.assertEqual(read_root_password_state(b"daemon:*:1::::::\n"), "missing")
+        for shadow, result, words in ((b"root:$6$a$b:1::::::\n", "PASS", "set"),
+                                      (b"root:!:1::::::\n", "WARN", "locked"),
+                                      (b"root:*:1::::::\n", "WARN", "locked"),
+                                      (b"root::1::::::\n", "FAIL", "EMPTY"),
+                                      (b"daemon:*:1::::::\n", "FAIL", "no root entry")):
+            image = mock.Mock()
+            image.content.return_value = shadow
+            with self.subTest(shadow):
+                found, detail = check_root_has_password(image)
+                self.assertEqual(found, result)
+                self.assertTrue(detail.startswith(words), detail)
 
     def test_parse_buildinfo(self):
         bi = parse_buildinfo(b"Build Configuration:  |\nSLOTH_BUILD_ID = x-1\n"

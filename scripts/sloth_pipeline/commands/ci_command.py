@@ -12,27 +12,25 @@ The Git hook (hook_command.py) calls it with --background after a push.
 import argparse
 import datetime
 import os
-import sys
 
 from sloth_pipeline.commands.define_command import define_command
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.common.stop_with_error import StopWithError
 from sloth_pipeline.config.default_settings import CI_KAS_CONFIG
-from sloth_pipeline.config.program_paths import PROGRAM
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step1_checkout.checkout_files import checkout_files
+from sloth_pipeline.steps.step1_checkout.ci_clone import checkout_files, find_commit
 from sloth_pipeline.steps.step1_checkout.copy_secrets import copy_secrets
-from sloth_pipeline.steps.step1_checkout.find_commit import find_commit
 from sloth_pipeline.steps.step1_checkout.find_pushed_branch import find_pushed_branch
 from sloth_pipeline.steps.step2_build.build_checked_out_commit import build_checked_out_commit
+from sloth_pipeline.steps.step8_report.print_background_run_info import print_background_run_info
 from sloth_pipeline.steps.step8_report.report_ci_result import report_ci_result
 from sloth_pipeline.tools.archive.find_newest_build import find_newest_build
 from sloth_pipeline.tools.git.run_git import git
-from sloth_pipeline.tools.github.actions_page_url import actions_page_url
-from sloth_pipeline.tools.process.start_in_background import start_in_background
+from sloth_pipeline.tools.process.start_pipeline_in_background import (
+    start_pipeline_in_background)
 
 
-def add_ci_arguments(parser):
+def _add_ci_arguments(parser):
     parser.add_argument("commit", nargs="?",
                         help="commit or branch of the workspace (default: the current branch)")
     parser.add_argument("--background", action="store_true",
@@ -44,13 +42,16 @@ def add_ci_arguments(parser):
 
 
 @define_command("ci", "build a commit that is on GitHub, in a directory of its own",
-                arguments=add_ci_arguments)
+                arguments=_add_ci_arguments)
 def ci_command(args):
     cfg = Settings()
     ci_dir = cfg.need_ci_dir()
     wanted = args.commit or find_pushed_branch(cfg.ws)
     if args.background:
-        return _run_later(cfg, ci_dir, wanted)
+        log = ci_dir.with_name(ci_dir.name + ".log")
+        pid = start_pipeline_in_background(cfg.ws, ["ci", wanted, "--once"], log)
+        print_background_run_info(cfg.ws, "ci", wanted, "usually 6 to 10 minutes", log, pid)
+        return 0
 
     # One CI run at a time, and not next to a build in the workspace: two
     # builds at once need more memory than the PC has.
@@ -81,16 +82,3 @@ def ci_command(args):
     if status != 130:  # stopped with Ctrl-C: no result to show
         report_ci_result(cfg, commit, started, status, output)
     return status
-
-
-def _run_later(cfg, ci_dir, wanted):
-    """Start this command again in the background, and return at once."""
-    log = ci_dir.with_name(ci_dir.name + ".log")
-    pid = start_in_background([sys.executable, str(PROGRAM), "ci", wanted, "--once",
-                               "--log", str(log)], cfg.ws, log)
-    page = actions_page_url(git(cfg.ws, "remote", "get-url", "origin"), "ci-log")
-    print(f"sloth-pipeline: CI of {wanted} runs in the background (usually 6 to 10 minutes)\n"
-          f"  result:  {page}\n"
-          f"  watch:   tail -f {log}\n"
-          f"  stop:    kill -INT -- -{pid}")
-    return 0

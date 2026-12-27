@@ -11,7 +11,7 @@ from unittest import mock
 
 from support import run_cli  # also makes sloth_pipeline importable
 from sloth_pipeline.steps.step5_gate2.parse_check_output import find_failures, shorten_report
-from sloth_pipeline.steps.step5_gate2.run_checks_on_board import SECTIONS, join_check_files
+from sloth_pipeline.steps.step5_gate2.run_checks_on_board import SECTIONS, run_checks_on_board
 from sloth_pipeline.tools.board import ssh
 
 ID = "20261225-1732-5fd8ed6"
@@ -38,8 +38,10 @@ class DecisionTest(unittest.TestCase):
 
 
 class ScriptTest(unittest.TestCase):
-    def test_the_files_make_one_script_in_the_right_order(self):
-        script = join_check_files().decode()
+    def test_the_board_gets_one_script_in_the_right_order(self):
+        with mock.patch.object(ssh, "try_to_run_on_board", return_value=(0, GOOD)) as run:
+            run_checks_on_board("root@board", "boot-1")
+        script = run.call_args.kwargs["stdin"].decode()
         heads = [path.read_text().splitlines()[1] for path in sorted(SECTIONS.iterdir())]
         self.assertGreater(len(heads), 10)
         places = [script.index(head) for head in heads]
