@@ -2,7 +2,7 @@
 
 import time
 
-from sloth_pipeline.tools.board.board_state import read_board_state
+from sloth_pipeline.tools.board.board_state import has_passed_health_gate, read_board_state
 from sloth_pipeline.tools.board.ssh import BoardUnreachable
 
 # From a reboot to a boot that passed the health gate.  A healthy build needs
@@ -24,7 +24,7 @@ def wait_for_healthy_boot(board, old_boot_id, poll=10):
             now = read_board_state(board, must_reach=False)
             if now.get("BOOT_ID") in (None, old_boot_id):
                 message = "waiting for the reboot"
-            elif now.get("HEALTH") == "ok":
+            elif has_passed_health_gate(now):
                 return now
             else:
                 message = f"slot {now.get('SLOT')} is up, health gate not passed yet"

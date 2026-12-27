@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -164,10 +165,14 @@ class TestBuild(unittest.TestCase):
         self.assertTrue((directory / "meta-sloth-untracked.tar").is_file())
 
     def test_settings_are_checked_first(self):
-        (self.ws / "sloth-swupdate.key").unlink()
-        status, out = run_cli("build")
-        self.assertEqual(status, 2)
-        self.assertIn("SLOTH_SWUPDATE_KEY", out)
+        for name, setting in (("sloth-swupdate.pub", "SLOTH_SWUPDATE_PUBKEY"),
+                              ("sloth-swupdate.key", "SLOTH_SWUPDATE_KEY"),
+                              ("sloth-root-password.hash", "SLOTH_ROOT_PASSWORD_HASH_FILE"),
+                              ("sloth-authorized_keys", "SLOTH_SSH_AUTHORIZED_KEYS")):
+            (self.ws / name).unlink()
+            status, out = run_cli("build")
+            self.assertEqual(status, 2)
+            self.assertIn(f"{setting}:", out)
         self.assertEqual(list(self.archive.iterdir()), [])
 
     def test_check_again(self):
@@ -203,13 +208,17 @@ class TestBuild(unittest.TestCase):
         run_cli("build", "--image", "prod")
         (self.ws / "break-the-build").touch()
         run_cli("build")
-        (self.archive / ".incomplete-20260101-0000-0000000").mkdir()
+        shutil.copytree(self.newest()[1], self.archive / ".incomplete-20260101-0000-0000000")
+        (self.archive / "no-build").mkdir()
+        (self.archive / "damaged").mkdir()
+        (self.archive / "damaged/build.json").write_text("{")
         status, out = run_cli("list")
         self.assertEqual(status, 0)
         lines = out.splitlines()
         self.assertEqual(lines[1].split()[1:3], ["checked", "-"])
         self.assertEqual(lines[2].split()[1:3], ["failed", "failed"])
         self.assertIn("(incomplete", lines[3])
+        self.assertEqual(len(lines), 4)
 
 
 if __name__ == "__main__":

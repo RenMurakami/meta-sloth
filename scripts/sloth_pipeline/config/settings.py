@@ -78,6 +78,19 @@ class Settings:
         ci_dir.parent.mkdir(parents=True, exist_ok=True)
         return ci_dir
 
+    def need_secret_files(self):
+        """The files a build needs that are not on GitHub: [(path, its usual name)]."""
+        files = (("SLOTH_SSH_AUTHORIZED_KEYS", self.keys, default_settings.KEYS),
+                 ("SLOTH_ROOT_PASSWORD_HASH_FILE", self.pwhash, default_settings.PWHASH),
+                 ("SLOTH_SWUPDATE_KEY", self.sign_key, default_settings.SIGN_KEY),
+                 ("SLOTH_SWUPDATE_PUBKEY", self.sign_pubkey, default_settings.SIGN_PUBKEY))
+        for setting, path, _ in files:
+            if not path.is_file():
+                stop_with_error(f"{setting}: {path} not found.  The pipeline builds both images "
+                                "with a root key and a root password, and signs the .swu; see "
+                                "meta-sloth/README.md, 'Secrets for a build'.")
+        return [(path, usual_name) for _, path, usual_name in files]
+
     @property
     def ci_lock(self):
         """Whoever works in the directory of CI holds this file; see allow_only_one_run()."""

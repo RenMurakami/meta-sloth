@@ -19,6 +19,11 @@ def read_board_state(board, must_reach=True):
     return parse_buildinfo(text.encode())
 
 
+def has_passed_health_gate(state):
+    """Is this boot healthy?  state: from read_board_state()."""
+    return state.get("HEALTH") == "ok"
+
+
 def is_update_written(board):
     """True once the board has written an update from hawkBit and waits for the power-on.
 

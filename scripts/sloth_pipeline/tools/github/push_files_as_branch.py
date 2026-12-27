@@ -1,7 +1,6 @@
 """Putting files on GitHub as a branch of their own."""
 
-import os
-import subprocess
+from sloth_pipeline.tools.git.run_git import run_git_unattended
 
 # Not the address of a person: everyone can read the commit.
 AUTHOR = ("-c", "user.name=sloth-pipeline", "-c", "user.email=sloth-pipeline@example.invalid")
@@ -12,7 +11,6 @@ def push_files_as_branch(directory, url, branch, title):
     for args in (("init", "--quiet"), ("add", "--all", "--force"),
                  (*AUTHOR, "commit", "--quiet", "--message", title),
                  ("push", "--quiet", "--force", url, f"HEAD:refs/heads/{branch}")):
-        if subprocess.run(["git", "-C", str(directory), *args], stdin=subprocess.DEVNULL,
-                          env=dict(os.environ, GIT_TERMINAL_PROMPT="0")).returncode:
+        if not run_git_unattended("-C", str(directory), *args):
             return False
     return True
