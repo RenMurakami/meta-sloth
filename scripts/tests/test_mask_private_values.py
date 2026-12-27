@@ -8,9 +8,9 @@ from pathlib import Path
 from unittest import mock
 
 import fake_swu  # also makes sloth_pipeline importable
-from sloth_pipeline.steps.step8_report.find_private_values import find_private_values
-from sloth_pipeline.steps.step8_report.find_unmasked_values import find_unmasked_values
-from sloth_pipeline.steps.step8_report.mask_private_values import mask_private_values
+from sloth_pipeline.steps.step8_report._find_unmasked_values import find_unmasked_values
+from sloth_pipeline.steps.step8_report._mask_private_values import mask_private_values
+from sloth_pipeline.steps.step8_report import find_private_values
 
 KEY = "AAAAC3NzaC1lZDI1NTE5AAAAIexampleexampleexample"
 VALUES = [(fake_swu.PWHASH, "<password-hash>"), (KEY, "<ssh-key>"),

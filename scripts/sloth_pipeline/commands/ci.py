@@ -12,18 +12,16 @@ The Git hook (hook.py) calls it with --background after a push.
 import datetime
 import os
 
-from sloth_pipeline.commands.define_command import define_command
+from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.common.command_arguments import add_commit_arguments
 from sloth_pipeline.common.stop_with_error import StopWithError
 from sloth_pipeline.config.default_settings import CI_KAS_CONFIG
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step1_checkout.ci_clone import checkout_files, find_commit
-from sloth_pipeline.steps.step1_checkout.copy_secrets import copy_secrets
-from sloth_pipeline.steps.step1_checkout.find_pushed_branch import find_pushed_branch
-from sloth_pipeline.steps.step2_build.build_checked_out_commit import build_checked_out_commit
-from sloth_pipeline.steps.step8_report.print_background_run_info import print_background_run_info
-from sloth_pipeline.steps.step8_report.report_ci_result import report_ci_result
+from sloth_pipeline.steps.step1_checkout import (
+    checkout_files, copy_secrets, find_commit, find_pushed_branch)
+from sloth_pipeline.steps.step2_build import build_checked_out_commit
+from sloth_pipeline.steps.step8_report import print_background_run_info, report_ci_result
 from sloth_pipeline.tools.archive.find_newest_build import find_newest_build
 from sloth_pipeline.tools.git.run_git import git
 from sloth_pipeline.tools.process.start_pipeline_in_background import (

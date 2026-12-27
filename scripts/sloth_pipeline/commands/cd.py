@@ -14,21 +14,16 @@ The Git hook (hook.py) calls it with --background after a push.
 
 import os
 
-from sloth_pipeline.commands.define_command import define_command
+from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.common.command_arguments import add_commit_arguments
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step1_checkout.ci_clone import find_commit
-from sloth_pipeline.steps.step1_checkout.find_pushed_branch import find_pushed_branch
-from sloth_pipeline.steps.step4_install.deliver_with_hawkbit import deliver_with_hawkbit
-from sloth_pipeline.steps.step4_install.delivery_start import (
-    connect_to_started_build, wait_for_start)
-from sloth_pipeline.steps.step4_install.wait_for_ci_build import wait_for_ci_build
-from sloth_pipeline.steps.step7_rollback.run_gates_with_rollback import run_gates_with_rollback
-from sloth_pipeline.steps.step8_report.make_report import make_report
-from sloth_pipeline.steps.step8_report.print_background_run_info import print_background_run_info
-from sloth_pipeline.steps.step8_report.record_part import record_part
-from sloth_pipeline.steps.step8_report.send_result_to_github import send_result_to_github
+from sloth_pipeline.steps.step1_checkout import find_commit, find_pushed_branch
+from sloth_pipeline.steps.step4_install import (
+    connect_to_started_build, deliver_with_hawkbit, wait_for_ci_build, wait_for_start)
+from sloth_pipeline.steps.step7_rollback import run_gates_with_rollback
+from sloth_pipeline.steps.step8_report import (
+    make_report, print_background_run_info, record_part, send_result_to_github)
 from sloth_pipeline.tools.process.start_pipeline_in_background import (
     start_pipeline_in_background)
 

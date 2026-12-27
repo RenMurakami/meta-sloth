@@ -11,7 +11,7 @@ from unittest import mock
 
 from mock_board import GATE2_FAIL, GATE2_PASS, LOG, mock_board, state
 from support import run_cli  # also makes sloth_pipeline importable
-from sloth_pipeline.steps.step5_gate2 import run_checks_on_board
+from sloth_pipeline.steps.step5_gate2 import _run_checks_on_board
 from sloth_pipeline.tools.board import ssh
 from sloth_pipeline.tools.board.send_swu import send_swu
 
@@ -31,8 +31,8 @@ class TestDeploy(unittest.TestCase):
         for p in (mock.patch.dict(os.environ, {"SLOTH_ARCHIVE": tmp.name,
                                                "SLOTH_BOARD": "root@board"}),
                   mock.patch("time.sleep"),
-                  mock.patch(f"{BOARD}.wait_for_board.BOOT_TIMEOUT", 0.2),
-                  mock.patch.object(run_checks_on_board, "RECONNECT_TIMEOUT", 0.2)):
+                  mock.patch(f"{BOARD}.wait_for_board._BOOT_TIMEOUT", 0.2),
+                  mock.patch.object(_run_checks_on_board, "_RECONNECT_TIMEOUT", 0.2)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -101,7 +101,7 @@ class TestDeploy(unittest.TestCase):
 
     def test_connection_lost_again_and_again(self):
         self.assertEqual(self.pipeline(["gate2"], [state(NEW, 2)], checks=[None]), 1)
-        self.assertEqual(self.calls, ["check"] * run_checks_on_board.ATTEMPTS)
+        self.assertEqual(self.calls, ["check"] * _run_checks_on_board._ATTEMPTS)
 
     def test_connection_lost_for_good(self):
         # Nothing can be rolled back, but the result and the reason are kept.

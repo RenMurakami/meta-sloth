@@ -1,7 +1,7 @@
 """Gate 2: is the running board healthy?  (Gate 4 asks the same after a reboot.)"""
 
-from sloth_pipeline.steps.step5_gate2.parse_check_output import find_failures, shorten_report
-from sloth_pipeline.steps.step5_gate2.run_checks_on_board import run_checks_on_board
+from sloth_pipeline.steps.step5_gate2._parse_check_output import find_failures, shorten_report
+from sloth_pipeline.steps.step5_gate2._run_checks_on_board import run_checks_on_board
 from sloth_pipeline.tools.archive.save_gate_result import save_gate_result
 
 

@@ -1,11 +1,15 @@
 """A board that gives the answers a test tells it, and records what it was told to do."""
 
 import contextlib
+import importlib
 from unittest import mock
 
 import support  # noqa: F401 - makes sloth_pipeline importable
 from sloth_pipeline.tools.board import ssh
-from sloth_pipeline.tools.board.board_state import STATE_COMMAND
+from sloth_pipeline.tools.board.board_state import _STATE_COMMAND
+
+# The file, not the function of the same name that the step's __init__.py gives.
+INSTALL_SWU = importlib.import_module("sloth_pipeline.steps.step4_install.install_swu")
 
 GATE2_PASS = "PASS  swupdate runs: active\n=== summary: 0 FAIL\n"
 GATE2_FAIL = "FAIL  no failed units\n=== summary: 1 FAIL\n"
@@ -29,7 +33,7 @@ def mock_board(states, checks=(GATE2_PASS,), installed=True, can_switch=True, lo
     calls, states, checks, written = [], list(states), list(checks), list(written)
 
     def try_run(address, command, stdin=b"", timeout=60):
-        if command == STATE_COMMAND:
+        if command == _STATE_COMMAND:
             now = states.pop(0) if len(states) > 1 else states[0]
             if now is None:
                 raise ssh.BoardUnreachable("down")
@@ -61,5 +65,5 @@ def mock_board(states, checks=(GATE2_PASS,), installed=True, can_switch=True, lo
         return installed, "SWUpdate *failed* !\n"
 
     with mock.patch.object(ssh, "try_to_run_on_board", try_run), \
-            mock.patch("sloth_pipeline.steps.step4_install.install_swu.send_swu", install):
+            mock.patch.object(INSTALL_SWU, "send_swu", install):
         yield calls

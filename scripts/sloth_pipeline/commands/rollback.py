@@ -4,10 +4,10 @@ deploy does the same when a gate fails.  To install an older build that is no
 longer on the board, use deploy with its ID.
 """
 
-from sloth_pipeline.commands.define_command import define_command
+from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step7_rollback.go_back_to_other_slot import go_back_to_other_slot
+from sloth_pipeline.steps.step7_rollback import go_back_to_other_slot
 from sloth_pipeline.tools.board.board_state import read_board_state
 
 

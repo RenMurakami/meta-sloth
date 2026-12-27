@@ -7,8 +7,9 @@ import tempfile
 import unittest
 
 import fake_swu  # also makes sloth_pipeline importable
-from sloth_pipeline.tools.swu.read_cpio import CpioMemberReader, list_cpio_members, read_cpio_member
-from sloth_pipeline.tools.swu.read_files_of_rootfs import read_files_of_rootfs
+from sloth_pipeline.tools.swu._read_cpio import (
+    CpioMemberReader, list_cpio_members, read_cpio_member)
+from sloth_pipeline.tools.swu._read_files_of_rootfs import read_files_of_rootfs
 from sloth_pipeline.tools.swu.read_swu import read_swu
 
 

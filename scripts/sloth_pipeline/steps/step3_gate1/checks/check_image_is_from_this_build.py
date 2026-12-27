@@ -1,15 +1,15 @@
 """Is this the image that was just built?"""
 
 from sloth_pipeline.common.parse_buildinfo import parse_buildinfo
-from sloth_pipeline.steps.step3_gate1.check_results import FAIL, PASS
-from sloth_pipeline.steps.step3_gate1.define_check import define_check
+from sloth_pipeline.steps.step3_gate1._check_results import FAIL, PASS
+from sloth_pipeline.steps.step3_gate1._define_check import define_check
 
-BUILDINFO = "etc/buildinfo"
+_BUILDINFO = "etc/buildinfo"
 
 
-@define_check("build ID", reads=[BUILDINFO])
+@define_check("build ID", reads=[_BUILDINFO])
 def check_image_is_from_this_build(image):
-    data = image.content(BUILDINFO)
+    data = image.content(_BUILDINFO)
     if not data:
         return FAIL, "/etc/buildinfo missing"
     info = parse_buildinfo(data)

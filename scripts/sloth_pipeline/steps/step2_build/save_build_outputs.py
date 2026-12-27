@@ -7,7 +7,7 @@ from sloth_pipeline.common.bytes_to_readable import bytes_to_readable
 
 # The rootfs tarball is inside the .swu; the tegraflash bundle (2.5 GB) only
 # with --tegraflash.
-ARCHIVED = ("swu", "manifest", "spdx", "testdata")
+_ARCHIVED = ("swu", "manifest", "spdx", "testdata")
 
 
 def save_build_outputs(outputs, stage, img, tegraflash):
@@ -18,7 +18,7 @@ def save_build_outputs(outputs, stage, img, tegraflash):
     """
     sums = []
     img["files"] = {}
-    for key in ARCHIVED + (("tegraflash",) if tegraflash else ()):
+    for key in _ARCHIVED + (("tegraflash",) if tegraflash else ()):
         if not outputs[key].exists():
             continue
         dst = stage / outputs[key].name

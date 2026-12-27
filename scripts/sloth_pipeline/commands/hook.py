@@ -6,7 +6,7 @@ tools/git/push_hook.py says how that works.
 import os
 import sys
 
-from sloth_pipeline.commands.define_command import define_command
+from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.program_paths import PROGRAM
 from sloth_pipeline.config.settings import Settings

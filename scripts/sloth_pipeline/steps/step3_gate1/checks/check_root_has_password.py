@@ -4,20 +4,20 @@ With Tailscale the board is reachable from outside the LAN, so an empty one is
 never acceptable, not even on the dev image.
 """
 
-from sloth_pipeline.steps.step3_gate1.check_results import FAIL, PASS, WARN
-from sloth_pipeline.steps.step3_gate1.define_check import define_check
+from sloth_pipeline.steps.step3_gate1._check_results import FAIL, PASS, WARN
+from sloth_pipeline.steps.step3_gate1._define_check import define_check
 
-SHADOW = "etc/shadow"
+_SHADOW = "etc/shadow"
 
 
-@define_check("root password", reads=[SHADOW])
+@define_check("root password", reads=[_SHADOW])
 def check_root_has_password(image):
     return {
         "set": (PASS, "set (hash not shown)"),
         "locked": (WARN, "locked: key login only"),
         "empty": (FAIL, "EMPTY: anyone who reaches the board logs in as root"),
         "missing": (FAIL, "no root entry in /etc/shadow"),
-    }[_read_root_password_state(image.content(SHADOW) or b"")]
+    }[_read_root_password_state(image.content(_SHADOW) or b"")]
 
 
 def _read_root_password_state(shadow):

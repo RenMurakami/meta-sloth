@@ -7,7 +7,7 @@ from pathlib import Path
 
 import fake_swu  # also makes sloth_pipeline importable
 from sloth_pipeline.steps.step8_report.make_report import TITLES, make_report
-from sloth_pipeline.steps.step8_report.write_report_files import WORKFLOWS, write_report_files
+from sloth_pipeline.steps.step8_report.write_report_files import _WORKFLOWS, write_report_files
 from sloth_pipeline.tools.github.make_actions_page_url import make_actions_page_url
 
 VALUES = [(fake_swu.PWHASH, "<password-hash>"), ("alice", "<user>")]
@@ -57,7 +57,7 @@ class TestWriteReportFiles(unittest.TestCase):
         self.assertEqual(first, "::stop-commands::" + last.strip(":"))
 
     def test_every_part_has_a_step(self):
-        workflows = "".join(path.read_text() for path in sorted(WORKFLOWS.glob("*.yml")))
+        workflows = "".join(path.read_text() for path in sorted(_WORKFLOWS.glob("*.yml")))
         for part, title in TITLES.items():
             self.assertIn(f"run: bash show.sh {part}\n", workflows)
             self.assertIn(title, workflows)

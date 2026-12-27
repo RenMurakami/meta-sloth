@@ -4,7 +4,7 @@ The first boot after an update is special: UEFI installs the firmware capsule
 and the rootfs is new.  The boots after it are the ones the product does every day.
 """
 
-from sloth_pipeline.steps.step5_gate2.run_gate2 import run_gate2
+from sloth_pipeline.steps.step5_gate2 import run_gate2
 from sloth_pipeline.tools.archive.save_gate_result import save_boot_problem
 from sloth_pipeline.tools.board.reboot_board import reboot_into_build
 

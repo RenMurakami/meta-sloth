@@ -8,7 +8,7 @@ import re
 _OCTET = r"(?:25[0-5]|2[0-4]\d|1?\d?\d)"
 HASH_ID = r"(?:5|6|7|y|gy|2[aby])"
 # (what to look for, what to write instead), applied in this order.
-PATTERNS = [(re.compile(regex), new) for regex, new in (
+_PATTERNS = [(re.compile(regex), new) for regex, new in (
     (r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
      "<private-key>"),
     # A crypt(3) hash.  In shell code the $ signs have a backslash.
@@ -42,6 +42,6 @@ def mask_private_values(text, values):
         # Whole words only: a user called "ren" must not change "rendering".
         text = re.sub(r"(?i)(?<![A-Za-z0-9])" + re.escape(value) + r"(?![A-Za-z0-9])",
                       lambda _, new=new: new, text)
-    for regex, new in PATTERNS:
+    for regex, new in _PATTERNS:
         text = regex.sub(new, text)
     return text

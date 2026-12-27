@@ -4,14 +4,13 @@ The .swu goes into the slot that is not running, so the build that runs now
 stays on the board as the fallback.  If a gate fails, the board goes back to it.
 """
 
-from sloth_pipeline.commands.define_command import define_command
+from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.common.command_arguments import add_build_id_argument
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.image_names import IMAGES
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step4_install.find_swu import find_swu
-from sloth_pipeline.steps.step4_install.install_swu import install_swu
-from sloth_pipeline.steps.step7_rollback.run_gates_with_rollback import run_gates_with_rollback
+from sloth_pipeline.steps.step4_install import find_swu, install_swu
+from sloth_pipeline.steps.step7_rollback import run_gates_with_rollback
 from sloth_pipeline.tools.archive.save_gate_result import save_boot_problem
 from sloth_pipeline.tools.board.board_state import has_passed_health_gate, read_board_state
 from sloth_pipeline.tools.board.reboot_board import reboot_into_build

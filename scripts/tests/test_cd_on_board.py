@@ -11,8 +11,8 @@ from sloth_pipeline.commands import cd
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step4_install import delivery_start
-from sloth_pipeline.steps.step5_gate2 import run_checks_on_board
-from sloth_pipeline.tools.hawkbit.read_update_state import AFTER_RESTART
+from sloth_pipeline.steps.step5_gate2 import _run_checks_on_board
+from sloth_pipeline.tools.hawkbit.read_update_state import _AFTER_RESTART
 
 
 class TestCdOnBoard(CdTestCase):
@@ -52,7 +52,7 @@ class TestCdOnBoard(CdTestCase):
     def test_board_is_not_switched_on(self):
         """The yellow dot stays, and a later cd goes on."""
         self.hawkbit.board = []
-        with mock.patch(f"{WAIT}.TIMEOUT", 0.1):
+        with mock.patch(f"{WAIT}._TIMEOUT", 0.1):
             self.assertEqual(self.cd(), 0, self.text)
         self.assertEqual(self.calls, [])
         self.assertEqual(self.result(), ("pending", {"delivery": True}))
@@ -89,7 +89,7 @@ class TestCdOnBoard(CdTestCase):
                                             "gate4": False, "rollback": True})
 
     def test_board_could_not_start_it(self):
-        self.hawkbit.board = [("retrieved", ""), ("error", AFTER_RESTART)]
+        self.hawkbit.board = [("retrieved", ""), ("error", _AFTER_RESTART)]
         self.assertEqual(self.cd(), 1)
         self.assertEqual(self.calls, [])
         self.assertEqual(self.result(), ("failure", {"delivery": True, "start": False}))
@@ -141,15 +141,15 @@ class TestCdOnBoard(CdTestCase):
 
     def test_the_board_sends_the_note_that_is_expected(self):
         script = support.SCRIPTS.parent / "recipes-core/sloth-ota/files/sloth-hawkbit"
-        self.assertIn(f'"details\\":[\\"{AFTER_RESTART}\\"]', script.read_text())
+        self.assertIn(f'"details\\":[\\"{_AFTER_RESTART}\\"]', script.read_text())
 
 
 class TestWaitingTimes(unittest.TestCase):
     def test_waits_one_hour(self):
-        self.assertEqual((delivery_start.TIMEOUT, delivery_start.POLL), (3600, 15))
+        self.assertEqual((delivery_start._TIMEOUT, delivery_start._POLL), (3600, 15))
 
     def test_a_stall_of_tailscale_fails_no_build(self):
-        self.assertGreater(run_checks_on_board.RECONNECT_TIMEOUT, 8 * 60)
+        self.assertGreater(_run_checks_on_board._RECONNECT_TIMEOUT, 8 * 60)
 
 
 if __name__ == "__main__":

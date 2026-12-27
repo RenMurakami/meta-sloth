@@ -5,10 +5,10 @@ A log in which it finds something must not be sent.
 
 import re
 
-from sloth_pipeline.steps.step8_report.mask_private_values import HASH_ID
+from sloth_pipeline.steps.step8_report._mask_private_values import HASH_ID
 
 # What to look for besides the known values.
-SIGNS = [(re.compile(regex), label) for regex, label in (
+_SIGNS = [(re.compile(regex), label) for regex, label in (
     (r"PRIVATE KEY-----", "private key"),
     (r"\$" + HASH_ID + r"\\*\$", "password hash"),
     (r"gh[pousr]_\w{20}|github_pat_|tskey-", "token"),
@@ -23,5 +23,5 @@ def find_unmasked_values(text, values):
     lower = text.lower()
     found = {new.strip("<>") for value, new in values
              if len(value) > 5 and value.lower() in lower}
-    found |= {label for regex, label in SIGNS if regex.search(text)}
+    found |= {label for regex, label in _SIGNS if regex.search(text)}
     return sorted(found)

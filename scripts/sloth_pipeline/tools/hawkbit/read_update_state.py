@@ -12,7 +12,7 @@ ASSIGNED, FETCHED, STARTED = "assigned", "fetched", "started"
 NOT_INSTALLED, NOT_STARTED, REPLACED = "not installed", "not started", "replaced"
 # sloth-hawkbit on the board sends this with the result after a restart.  A
 # failure without it comes from SWUpdate, before the restart.
-AFTER_RESTART = "Reported after the restart"
+_AFTER_RESTART = "Reported after the restart"
 
 
 class HawkbitUpdate(NamedTuple):
@@ -34,7 +34,7 @@ def read_update_state(update):
         notes = call_hawkbit(update.server, "GET", f"targets/{quote(update.target)}/actions/"
                              f"{ours['id']}/status?sort=id:DESC&limit=1")["content"]
         messages = notes[0]["messages"] if notes else []
-        return (NOT_STARTED if AFTER_RESTART in messages else NOT_INSTALLED), messages
+        return (NOT_STARTED if _AFTER_RESTART in messages else NOT_INSTALLED), messages
     if ours["type"] == "cancel":
         return REPLACED, []
     return (ASSIGNED if ours["status"] == "running" else FETCHED), []

@@ -19,14 +19,14 @@ from sloth_pipeline.tools.hawkbit.call_hawkbit import HawkbitUnreachable
 from sloth_pipeline.tools.hawkbit.read_update_state import (
     ASSIGNED, FETCHED, NOT_INSTALLED, NOT_STARTED, STARTED, read_update_state)
 
-TIMEOUT = 60 * 60
-POLL = 15
+_TIMEOUT = 60 * 60
+_POLL = 15
 
 
 def wait_for_start(update, address, archive, build_id):
     """True if the board started it, False if it has not within an hour.  Stop if it failed."""
-    print(f"Start: {build_id} on {update.target}, waiting up to {TIMEOUT // 60} minutes")
-    deadline = time.monotonic() + TIMEOUT
+    print(f"Start: {build_id} on {update.target}, waiting up to {_TIMEOUT // 60} minutes")
+    deadline = time.monotonic() + _TIMEOUT
     shown = set()
     while time.monotonic() < deadline:
         state, messages = try_three_times(lambda: read_update_state(update), HawkbitUnreachable)
@@ -39,7 +39,7 @@ def wait_for_start(update, address, archive, build_id):
         if progress not in shown:
             print(f"  {progress}")
             shown.add(progress)
-        time.sleep(POLL)
+        time.sleep(_POLL)
     return False
 
 

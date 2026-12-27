@@ -13,7 +13,7 @@ REPOS = (
 # Uncommitted changes in these repos change what is built, so they make the
 # build ID "-dirty".  (The workspace only records submodule pointers, and the
 # buildenv only the container.)
-BUILD_INPUTS = ("meta-sloth", "tegra-demo-distro")
+_BUILD_INPUTS = ("meta-sloth", "tegra-demo-distro")
 
 
 def read_workspace_states(ws):
@@ -27,7 +27,7 @@ def read_workspace_states(ws):
 
 
 def has_uncommitted_changes(states):
-    return any(states[n]["dirty"] for n in BUILD_INPUTS if n in states)
+    return any(states[n]["dirty"] for n in _BUILD_INPUTS if n in states)
 
 
 def _read_repo_state(path, untracked):

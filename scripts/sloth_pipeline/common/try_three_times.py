@@ -2,8 +2,8 @@
 
 import time
 
-TRIES = 3
-PAUSE = 30
+_TRIES = 3
+_PAUSE = 30
 
 
 def try_three_times(action, error):
@@ -11,11 +11,11 @@ def try_three_times(action, error):
 
     The third error is raised.
     """
-    for number in range(1, TRIES + 1):
+    for number in range(1, _TRIES + 1):
         try:
             return action()
         except error as e:
-            if number == TRIES:
+            if number == _TRIES:
                 raise
-            print(f"  try {number} of {TRIES}: {e}; again in {PAUSE} seconds")
-            time.sleep(PAUSE)
+            print(f"  try {number} of {_TRIES}: {e}; again in {_PAUSE} seconds")
+            time.sleep(_PAUSE)

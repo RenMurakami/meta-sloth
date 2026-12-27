@@ -1,6 +1,6 @@
 """sloth-pipeline list: one line per archived build."""
 
-from sloth_pipeline.commands.define_command import define_command
+from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.common.bytes_to_readable import bytes_to_readable
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.settings import Settings

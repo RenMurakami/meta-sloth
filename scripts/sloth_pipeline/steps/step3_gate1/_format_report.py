@@ -1,6 +1,6 @@
 """The report of Gate 1 as text."""
 
-from sloth_pipeline.steps.step3_gate1.check_results import FAIL, WARN
+from sloth_pipeline.steps.step3_gate1._check_results import FAIL, WARN
 
 
 def format_report(kind, image, results):

@@ -3,7 +3,7 @@
 import sys
 
 from sloth_pipeline.config.program_paths import PROGRAM
-from sloth_pipeline.tools.process.start_in_background import start_in_background
+from sloth_pipeline.tools.process._start_in_background import start_in_background
 
 
 def start_pipeline_in_background(ws, arguments, log):

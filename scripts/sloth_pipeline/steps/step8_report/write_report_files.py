@@ -3,10 +3,10 @@
 import shutil
 from pathlib import Path
 
-from sloth_pipeline.steps.step8_report.format_summary import format_summary
-from sloth_pipeline.steps.step8_report.make_log_public import make_log_public
+from sloth_pipeline.steps.step8_report._format_summary import format_summary
+from sloth_pipeline.steps.step8_report._make_log_public import make_log_public
 
-WORKFLOWS = Path(__file__).parent / "workflows"
+_WORKFLOWS = Path(__file__).parent / "workflows"
 
 
 def write_report_files(dest, report, values):
@@ -19,7 +19,7 @@ def write_report_files(dest, report, values):
     (dest / "commit").write_text(report.commit + "\n")
     (dest / "state").write_text(report.state + "\n")
     (dest / "title").write_text(report.title + "\n")
-    shutil.copy(WORKFLOWS / "show.sh", dest)
+    shutil.copy(_WORKFLOWS / "show.sh", dest)
     workflows = dest / ".github" / "workflows"
     workflows.mkdir(parents=True)
-    shutil.copy(WORKFLOWS / f"{report.branch}.yml", workflows)
+    shutil.copy(_WORKFLOWS / f"{report.branch}.yml", workflows)

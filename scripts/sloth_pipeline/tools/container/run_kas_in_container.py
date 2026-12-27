@@ -2,7 +2,7 @@
 
 import os
 
-from sloth_pipeline.tools.container.make_kas_command import make_kas_command
+from sloth_pipeline.tools.container._make_kas_command import make_kas_command
 from sloth_pipeline.tools.process.run_with_recorded_output import run_with_recorded_output
 
 

@@ -2,7 +2,7 @@
 
 import json
 
-from sloth_pipeline.steps.step3_gate1.image_data import Image
+from sloth_pipeline.steps.step3_gate1._image_data import Image
 from sloth_pipeline.tools.swu.read_swu import read_swu
 from sloth_pipeline.tools.swu.verify_signature import verify_signature
 

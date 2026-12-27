@@ -4,10 +4,10 @@ import time
 
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.common.stop_with_error import stop_with_error
-from sloth_pipeline.steps.step4_install.find_build_to_deliver import find_build_to_deliver
+from sloth_pipeline.steps.step4_install._find_build_to_deliver import find_build_to_deliver
 
 # How long a CI run may need to begin after a push.
-GRACE = 10
+_GRACE = 10
 
 
 def wait_for_ci_build(cfg, commit):
@@ -30,4 +30,4 @@ def wait_for_ci_build(cfg, commit):
         if nobody_builds and looked_before:
             stop_with_error(f"CI has not built workspace {commit[:7]}.  Push it to dev first")
         looked_before = nobody_builds
-        time.sleep(GRACE)
+        time.sleep(_GRACE)

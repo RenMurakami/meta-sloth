@@ -4,11 +4,11 @@ Useful after Gate 1 itself changed.  It rewrites gate1-<kind>.txt and the
 Gate 1 part of build.json; the build is not touched.
 """
 
-from sloth_pipeline.commands.define_command import define_command
+from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.common.command_arguments import add_build_id_argument
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step3_gate1.run_gate1 import run_gate1
+from sloth_pipeline.steps.step3_gate1 import run_gate1
 from sloth_pipeline.tools.archive.build_json import load_build_json, save_build_json
 from sloth_pipeline.tools.archive.set_build_status import set_build_status, set_gate1_result
 

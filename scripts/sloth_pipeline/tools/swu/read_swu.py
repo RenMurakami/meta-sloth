@@ -8,8 +8,9 @@ import tarfile
 from typing import NamedTuple
 
 from sloth_pipeline.common.bytes_to_readable import bytes_to_readable
-from sloth_pipeline.tools.swu.read_cpio import CpioMemberReader, list_cpio_members, read_cpio_member
-from sloth_pipeline.tools.swu.read_files_of_rootfs import read_files_of_rootfs
+from sloth_pipeline.tools.swu._read_cpio import (
+    CpioMemberReader, list_cpio_members, read_cpio_member)
+from sloth_pipeline.tools.swu._read_files_of_rootfs import read_files_of_rootfs
 
 
 class SwuContent(NamedTuple):

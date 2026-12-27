@@ -3,10 +3,10 @@
 It installs nothing.  deploy runs Gate 4 after Gate 2.
 """
 
-from sloth_pipeline.commands.define_command import define_command
+from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step6_gate4.run_gate4 import run_gate4
+from sloth_pipeline.steps.step6_gate4 import run_gate4
 from sloth_pipeline.tools.board.board_state import has_passed_health_gate, read_board_state
 
 

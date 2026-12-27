@@ -18,11 +18,11 @@ class _Both(io.TextIOBase):
     """Writes to the screen and to the log."""
 
     def __init__(self, screen, log):
-        self.screen, self.log = screen, log
+        self._screen, self._log = screen, log
 
     def write(self, text):
-        self.log.write(text)
-        return self.screen.write(text)
+        self._log.write(text)
+        return self._screen.write(text)
 
     def flush(self):
-        self.screen.flush()
+        self._screen.flush()

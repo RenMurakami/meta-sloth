@@ -40,21 +40,21 @@ class CpioMemberReader:
 
     def __init__(self, f, offset, size):
         f.seek(offset)
-        self.f = f
-        self.left = size
-        self.sha = hashlib.sha256()
+        self._f = f
+        self._left = size
+        self._sha = hashlib.sha256()
 
     def read(self, n=-1):
-        if n is None or n < 0 or n > self.left:
-            n = self.left
-        b = self.f.read(n)
-        self.left -= len(b)
-        self.sha.update(b)
+        if n is None or n < 0 or n > self._left:
+            n = self._left
+        b = self._f.read(n)
+        self._left -= len(b)
+        self._sha.update(b)
         return b
 
     def finish(self):
         """Read (and hash) the rest; return the sha256 of the whole member."""
-        while self.left:
+        while self._left:
             if not self.read(8 << 20):
                 break
-        return self.sha.hexdigest()
+        return self._sha.hexdigest()

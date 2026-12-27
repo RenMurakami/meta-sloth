@@ -1,6 +1,6 @@
 """The checks of Gate 1: one file each, and CHECKS, their list.
 
-Each file has the name of its function, and define_check.py says what a check is.
+Each file has the name of its function, and _define_check.py says what a check is.
 F2 to F5 are failures found on the board before; meta-sloth/README.md and the
 machine and distro configs say why each one matters.
 

@@ -7,12 +7,12 @@ from sloth_pipeline.common.stop_with_error import stop_with_error
 
 # Bump when build.json changes in a way older readers would misread.
 ARCHIVE_FORMAT = 1
-RECORD = "build.json"
+_RECORD = "build.json"
 
 
 def find_build_json(archive, build_id):
     """build.json of one build, or None if it is not in the archive."""
-    path = archive / build_id / RECORD
+    path = archive / build_id / _RECORD
     return json.loads(path.read_text()) if path.is_file() else None
 
 
@@ -26,7 +26,7 @@ def load_build_json(archive, build_id):
 
 def save_build_json(directory, record):
     """Write build.json through a temporary file, so a crash never leaves half a file."""
-    path = directory / RECORD
+    path = directory / _RECORD
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(record, indent=2) + "\n")
     os.replace(tmp, path)

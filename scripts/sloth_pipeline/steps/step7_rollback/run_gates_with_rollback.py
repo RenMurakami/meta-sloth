@@ -1,8 +1,8 @@
 """Both gates on a board that has just started a build; back to the old one if a gate fails."""
 
 from sloth_pipeline.common.keep_output import keep_output
-from sloth_pipeline.steps.step5_gate2.run_gate2 import run_gate2
-from sloth_pipeline.steps.step6_gate4.run_gate4 import run_gate4
+from sloth_pipeline.steps.step5_gate2 import run_gate2
+from sloth_pipeline.steps.step6_gate4 import run_gate4
 from sloth_pipeline.steps.step7_rollback.go_back_to_other_slot import go_back_to_other_slot
 
 

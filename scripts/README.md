@@ -407,8 +407,8 @@ The code is made of functions, not of classes. These principles shape it:
 | Principle | Here |
 |---|---|
 | **Do one thing.** "Make each program do one thing well" ([McIlroy, Pinson and Tague, 1978](https://danluu.com/mcilroy-unix/)) | One file does one job, and its first line says which. |
-| **Names that say it, and only once.** "Use Intention-Revealing Names", "Use Searchable Names" (Robert C. Martin, *Clean Code*, chapter 2). The form is that of [PEP 8](https://peps.python.org/pep-0008/#naming-conventions): lowercase words joined with `_`, and short names for files | A name says what is done to what: `copy_secrets`, `check_root_has_password`. The file has the same name; it does not repeat its folder, so `commands/check.py` holds `check_command`. A question with a yes or no answer starts with `is_` or `has_`, like `is_update_written`. The `if` is where it is asked, not in a name. No two functions share a name, so a search or an error leads to one place. |
-| **Functional core, imperative shell.** Decide in functions that only compute; read, write and start programs in a thin layer around them ([Gary Bernhardt](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell)) | `load_image_data.py` reads the `.swu`; the files in `checks/` only judge what it read. `make_kas_command.py` makes the command; `run_kas_in_container.py` runs it. |
+| **Names that say it, and only once.** "Use Intention-Revealing Names", "Use Searchable Names" (Robert C. Martin, *Clean Code*, chapter 2). The form is that of [PEP 8](https://peps.python.org/pep-0008/#naming-conventions): lowercase words joined with `_`, and short names for files | A name says what is done to what: `copy_secrets`, `check_root_has_password`. The file has the same name; it does not repeat its folder, so `commands/check.py` holds `check_command`. A question with a yes or no answer starts with `is_` or `has_`, like `is_update_written`. The `if` is where it is asked, not in a name. No two functions share a name, so a search or an error leads to one place. What starts with `_` is private: a name to its file, an attribute to its class, a file to its folder. |
+| **Functional core, imperative shell.** Decide in functions that only compute; read, write and start programs in a thin layer around them ([Gary Bernhardt](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell)) | `_load_image_data.py` reads the `.swu`; the files in `checks/` only judge what it read. `_make_kas_command.py` makes the command; `run_kas_in_container.py` runs it. |
 | **Hide one decision per module.** A decision that may change is known in one place only ([Parnas, 1972](https://cse.sc.edu/~mgv/csce330f24/ParnasCriteria.pdf)) | Only `tools/archive/` knows `build.json`. Only `tools/board/` knows SSH and `nvbootctrl`. |
 | **High cohesion, low coupling.** What belongs together lies together, and the parts know little of each other ([Stevens, Myers and Constantine, 1974](https://dblp.uni-trier.de/rec/journals/ibmsj/StevensMC74.html)) | One folder per step. Values are passed as arguments; there is no global state. |
 | **Not smaller than one job.** Small parts "taken to the extreme" are hard to follow too ([Ousterhout, lecture notes](https://web.stanford.edu/~ouster/cgi-bin/cs190-winter18/lecture.php?topic=modularDesign)). "Place related classes and top-level functions together in a module" ([Google](https://google.github.io/styleguide/pyguide.html#316-naming)) | A part gets its own file if it changes for another reason, if two places use it, or if it hides how to use something outside the program. Otherwise it stays a `_function` in the file that uses it. |
@@ -418,7 +418,7 @@ There are three layers. Each one uses only the layers below it.
 | Layer | Holds | Example |
 |---|---|---|
 | `commands/` | the arguments of a command, and which steps it runs | `deploy`: steps 4 to 7 |
-| `steps/` | the work, in the order of the numbers. The `__init__.py` of each folder names the order of its files. | the checks of Gate 1; going back to the other slot |
+| `steps/` | the work, in the order of the numbers. The `__init__.py` of each folder lists the entries in `__all__`: the functions that a command or another step uses. | the checks of Gate 1; going back to the other slot |
 | `tools/` | how to use one thing outside the program | the board over SSH; reading a `.swu`; the archive |
 
 `config/` and `common/` are below all of them.
@@ -431,7 +431,8 @@ There are three layers. Each one uses only the layers below it.
 | a setting | `config/settings.py`, its default in `config/default_settings.py`, and the table under [Settings](#settings) |
 
 [`tests/test_structure.py`](tests/test_structure.py) checks the rules: the
-layers, no step uses a later one, a check of Gate 1 reads nothing by itself, a file
+layers, no step uses a later one, a step is used only through its entries, private
+names and files start with `_`, a check of Gate 1 reads nothing by itself, a file
 with one function has its name, no two functions have the same name, no name holds
 a condition, no file has more than 120 lines.
 
@@ -450,8 +451,8 @@ The rules for them:
 
 - The main class comes first and has the name of its file: `TestGate2` in
   `test_gate2.py`. Tests of another part go into the file of that part.
-- A test calls public functions only. That a test needs a `_function` is no
-  reason to make it public.
+- A test calls public functions only, also those in a `_file`. That a test needs
+  a `_function` is no reason to make it public.
 - A stand-in that works by itself is a `fake_...`, like the hawkBit server; so is
   made-up data. One that gives the answers a test tells it and records how it was
   used is a `mock_...`, like the board

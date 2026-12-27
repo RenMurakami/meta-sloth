@@ -1,6 +1,6 @@
 """The commands: one file each, and COMMANDS, their list.
 
-Each file has the name of its command: check.py holds check_command.  define_command.py
+Each file has the name of its command: check.py holds check_command.  _define_command.py
 says what a command is.  A command only says which steps run, and in which order.
 
 To add a command: a new file here, and its function in COMMANDS.

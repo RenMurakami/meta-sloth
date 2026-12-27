@@ -1,7 +1,7 @@
 """Is the full boot chain built?  With TEGRA_MINIMAL_BOOT the ESP archive is missing (F3)."""
 
-from sloth_pipeline.steps.step3_gate1.check_results import FAIL, PASS
-from sloth_pipeline.steps.step3_gate1.define_check import define_check
+from sloth_pipeline.steps.step3_gate1._check_results import FAIL, PASS
+from sloth_pipeline.steps.step3_gate1._define_check import define_check
 
 
 @define_check("TEGRA_MINIMAL_BOOT (F3)")

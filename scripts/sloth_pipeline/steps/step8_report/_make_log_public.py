@@ -1,7 +1,7 @@
 """A log as it may be shown."""
 
-from sloth_pipeline.steps.step8_report.find_unmasked_values import find_unmasked_values
-from sloth_pipeline.steps.step8_report.mask_private_values import mask_private_values
+from sloth_pipeline.steps.step8_report._find_unmasked_values import find_unmasked_values
+from sloth_pipeline.steps.step8_report._mask_private_values import mask_private_values
 
 
 def make_log_public(log, values):

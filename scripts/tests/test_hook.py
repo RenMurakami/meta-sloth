@@ -11,7 +11,7 @@ from unittest import mock
 from fake_github import GithubTestCase, git
 from fake_hawkbit import LOGIN, FakeHawkbit
 from support import run_cli
-from sloth_pipeline.steps.step8_report.print_background_run_info import print_background_run_info
+from sloth_pipeline.steps.step8_report import print_background_run_info
 
 
 class TestHook(GithubTestCase):

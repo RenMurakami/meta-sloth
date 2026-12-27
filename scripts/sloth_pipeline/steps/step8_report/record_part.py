@@ -5,7 +5,7 @@ from sloth_pipeline.common.stop_with_error import StopWithError
 from sloth_pipeline.tools.board.ssh import BoardUnreachable
 from sloth_pipeline.tools.hawkbit.call_hawkbit import HawkbitRefused, HawkbitUnreachable
 
-ERRORS = (HawkbitRefused, HawkbitUnreachable, BoardUnreachable)
+_ERRORS = (HawkbitRefused, HawkbitUnreachable, BoardUnreachable)
 
 
 def record_part(parts, part, action, *args):
@@ -20,7 +20,7 @@ def record_part(parts, part, action, *args):
             result = action(*args)
         except StopWithError:
             pass  # it has printed why
-        except ERRORS as e:
+        except _ERRORS as e:
             print(f"sloth-pipeline: {e}")
     parts[part] = (result is not None, before + log.getvalue())
     return result

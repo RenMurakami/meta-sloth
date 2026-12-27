@@ -6,15 +6,12 @@ the Internet was away, or shows with --preview what would be sent.
 
 from pathlib import Path
 
-from sloth_pipeline.commands.define_command import define_command
+from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.common.command_arguments import add_build_id_argument
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step8_report.collect_results import collect_results
-from sloth_pipeline.steps.step8_report.find_private_values import find_private_values
-from sloth_pipeline.steps.step8_report.make_report import make_report
-from sloth_pipeline.steps.step8_report.send_result_to_github import send_result_to_github
-from sloth_pipeline.steps.step8_report.write_report_files import write_report_files
+from sloth_pipeline.steps.step8_report import (
+    collect_results, find_private_values, make_report, send_result_to_github, write_report_files)
 from sloth_pipeline.tools.archive.build_json import load_build_json
 from sloth_pipeline.tools.git.run_git import git
 

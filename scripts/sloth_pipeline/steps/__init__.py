@@ -11,5 +11,7 @@
 
 A command runs some of them: `ci` 1, 2, 3 and 8; `cd` 1 and 4 to 8;
 `build` 2 and 3; `deploy` 4 to 7.
-In a folder there is one file per job.
+Start with the __init__.py of a folder: __all__ lists its entries, the functions that a
+command or another step uses.  What starts with _ is private: a file to its folder, a
+name to its file.
 """

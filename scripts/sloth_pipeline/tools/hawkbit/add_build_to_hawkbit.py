@@ -3,7 +3,7 @@
 from urllib.parse import quote
 
 from sloth_pipeline.tools.hawkbit.call_hawkbit import HawkbitRefused, call_hawkbit
-from sloth_pipeline.tools.hawkbit.upload_swu import upload_swu
+from sloth_pipeline.tools.hawkbit._upload_swu import upload_swu
 
 
 def add_build_to_hawkbit(server, image, build_id, swu, sha256):

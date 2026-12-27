@@ -4,6 +4,7 @@ A failing test here means: the code works, but something is in the wrong place.
 """
 
 import ast
+import importlib
 import re
 import unittest
 
@@ -32,14 +33,16 @@ def files(folder, pattern="*.py"):
     return [p for p in sorted((PACKAGE / folder).rglob(pattern)) if p.name != "__init__.py"]
 
 
-COMMAND_FILES = [path for path in files("commands") if path.stem != "define_command"]
+COMMAND_FILES = [path for path in files("commands") if path.stem[0] != "_"]
 
 
 def imports(path):
     """The modules a file imports, as lists of names: sloth_pipeline.tools.git.run and so on."""
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.ImportFrom):
-            yield from ([*node.module.split("."), alias.name] for alias in node.names)
+            # from .file import name, in an __init__.py: the folder is the package.
+            package = path.relative_to(support.SCRIPTS).parts[:-1] if node.level else ()
+            yield from ([*package, *node.module.split("."), alias.name] for alias in node.names)
         elif isinstance(node, ast.Import):
             yield from (alias.name.split(".") for alias in node.names)
 
@@ -47,6 +50,29 @@ def imports(path):
 def own_imports(path):
     """imports() of this package only, without the name of the package."""
     return [names[1:] for names in imports(path) if names[0] == "sloth_pipeline"]
+
+
+def used_names(path):
+    """own_imports(), and what the file uses of an imported file: ssh.run_on_board."""
+    imported = own_imports(path)
+    yield from imported
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            yield from ([*names, node.attr] for names in imported if names[-1] == node.value.id)
+
+
+def place_of(path):
+    """How own_imports() names a file: ("tools", "board", "ssh")."""
+    return path.relative_to(PACKAGE).with_suffix("").parts
+
+
+def defined_names(path):
+    """The functions, classes and constants of a file."""
+    for node in ast.parse(path.read_text()).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            yield node.name
+        elif isinstance(node, ast.Assign):
+            yield from (target.id for target in node.targets if isinstance(target, ast.Name))
 
 
 class TestLayers(unittest.TestCase):
@@ -59,7 +85,7 @@ class TestLayers(unittest.TestCase):
     def test_commands_do_not_use_each_other(self):
         for path in files("commands"):
             used = [names[1] for names in own_imports(path) if names[0] == "commands"]
-            self.assertLessEqual(set(used), {"define_command"}, path)
+            self.assertLessEqual(set(used), {"_define_command"}, path)
 
     def test_a_step_does_not_use_a_later_one(self):
         for path in files("steps"):
@@ -74,6 +100,36 @@ class TestLayers(unittest.TestCase):
                        if isinstance(node, ast.Constant) and node.value == "build.json"]
             if path != PACKAGE / "tools/archive/build_json.py":
                 self.assertEqual(strings, [], path)
+
+
+class TestPrivate(unittest.TestCase):
+    """What starts with _ is private, and what is private starts with _."""
+
+    def test_files(self):
+        """Private to the folder.  Of the others, another folder or the __init__.py makes use."""
+        users = {}
+        for path in PACKAGE.rglob("*.py"):
+            for names in own_imports(path):
+                for place in (tuple(names), tuple(names[:-1])):
+                    users.setdefault(place, set()).add(path)
+        for layer in MAY_USE:
+            for path in files(layer):
+                init = path.parent / "__init__.py"
+                is_public = any(user == init or path.parent not in user.parents
+                                for user in users.get(place_of(path), ()))
+                self.assertEqual(path.stem[0] != "_", is_public, path)
+
+    def test_names(self):
+        """Functions, classes and constants, private to the file.
+
+        Values that belong together (A, B = ...) are not looked at.
+        """
+        used = {tuple(names) for path in PACKAGE.rglob("*.py") for names in used_names(path)}
+        self.assertEqual([names for names in used if names[-1][0] == "_"], [])
+        for path in files("."):
+            unmarked = [name for name in defined_names(path)
+                        if name[0] != "_" and (*place_of(path), name) not in used]
+            self.assertEqual(unmarked, [], path)
 
 
 class TestOneJob(unittest.TestCase):
@@ -97,7 +153,7 @@ class TestOneJob(unittest.TestCase):
             # The folder says "command" already: commands/check.py holds check_command.
             suffix = "_command" if path in COMMAND_FILES else ""
             if len(names) == 1:
-                self.assertEqual(path.stem + suffix, names[0], path)
+                self.assertEqual(path.stem.lstrip("_") + suffix, names[0], path)
 
     def test_names_hold_no_condition(self):
         for path in PACKAGE.rglob("*.py"):
@@ -122,6 +178,17 @@ class TestSteps(unittest.TestCase):
         numbers = [int(re.match(r"step(\d+)_", name)[1]) for name in STEPS]
         self.assertEqual(numbers, list(range(1, len(STEPS) + 1)))
 
+    def test_a_step_is_used_only_through_its_entries(self):
+        """The names in __all__ of its __init__.py.  Each of them is used."""
+        used = {step: set() for step in STEPS}
+        for path in files("."):
+            for names in own_imports(path):
+                if names[0] == "steps" and names[1] not in path.parts:
+                    used[names[1]].add(".".join(names[2:]))
+        for step in STEPS:
+            entries = importlib.import_module(f"sloth_pipeline.steps.{step}").__all__
+            self.assertEqual(used[step], set(entries), step)
+
     def test_every_step_is_explained(self):
         overview = (PACKAGE / "steps" / "__init__.py").read_text()
         for name in STEPS:
@@ -135,8 +202,8 @@ class TestGate1Checks(unittest.TestCase):
 
     def test_a_check_only_judges(self):
         """No files, no programs: everything comes from load_image_data()."""
-        allowed = ("sloth_pipeline.common.", "sloth_pipeline.steps.step3_gate1.check_results.",
-                   "sloth_pipeline.steps.step3_gate1.define_check.")
+        allowed = ("sloth_pipeline.common.", "sloth_pipeline.steps.step3_gate1._check_results.",
+                   "sloth_pipeline.steps.step3_gate1._define_check.")
         for path in files("steps/step3_gate1/checks"):
             for names in imports(path):
                 name = ".".join(names)

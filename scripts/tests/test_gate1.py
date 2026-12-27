@@ -9,12 +9,12 @@ from unittest import mock
 
 import fake_swu  # also makes sloth_pipeline importable
 from sloth_pipeline.common.parse_buildinfo import parse_buildinfo
-from sloth_pipeline.steps.step3_gate1.check_results import decide_verdict
+from sloth_pipeline.steps.step3_gate1._check_results import decide_verdict
+from sloth_pipeline.steps.step3_gate1._format_report import format_report
+from sloth_pipeline.steps.step3_gate1._run_all_checks import run_all_checks
 from sloth_pipeline.steps.step3_gate1.checks.check_root_has_password import (
     check_root_has_password)
-from sloth_pipeline.steps.step3_gate1.format_report import format_report
-from sloth_pipeline.steps.step3_gate1.run_all_checks import run_all_checks
-from sloth_pipeline.steps.step3_gate1.run_gate1 import run_gate1
+from sloth_pipeline.steps.step3_gate1 import run_gate1
 
 
 def results_of(tmp, **kw):
