@@ -12,21 +12,21 @@ from sloth_pipeline.steps.step8_report._find_unmasked_values import find_unmaske
 from sloth_pipeline.steps.step8_report._mask_private_values import mask_private_values
 from sloth_pipeline.steps.step8_report import find_private_values
 
-KEY = "AAAAC3NzaC1lZDI1NTE5AAAAIexampleexampleexample"
-VALUES = [(fake_swu.PWHASH, "<password-hash>"), (KEY, "<ssh-key>"),
-          ("board.example", "<board>"), ("deerpc", "<pc-name>"), ("ren", "<user>")]
+FAKE_KEY = "AAAAC3NzaC1lZDI1NTE5AAAAIexampleexampleexample"
+FAKE_VALUES = [(fake_swu.PWHASH, "<password-hash>"), (FAKE_KEY, "<ssh-key>"),
+               ("board.example", "<board>"), ("deerpc", "<pc-name>"), ("ren", "<user>")]
 
 
 class TestMaskPrivateValues(unittest.TestCase):
     def check(self, before, after):
-        masked = mask_private_values(before, VALUES)
+        masked = mask_private_values(before, FAKE_VALUES)
         self.assertEqual(masked, after)
-        self.assertEqual(find_unmasked_values(masked, VALUES), [])
+        self.assertEqual(find_unmasked_values(masked, FAKE_VALUES), [])
 
     def test_known_values(self):
         self.check("$ /home/ren/yocto/run on DEERPC", "$ /home/<user>/yocto/run on <pc-name>")
         self.check("rendering children", "rendering children")
-        self.check(f"ssh-ed25519 {KEY} x", "ssh-ed25519 <ssh-key> x")
+        self.check(f"ssh-ed25519 {FAKE_KEY} x", "ssh-ed25519 <ssh-key> x")
         self.check("ssh root@board.example", "ssh root@<board>")
 
     def test_password_hash_in_a_failed_do_rootfs(self):
@@ -71,7 +71,7 @@ class TestFindUnmaskedValues(unittest.TestCase):
         for text, label in ((fake_swu.PWHASH, "password-hash"), ("x$6$ab", "password hash"),
                             ("at 192.168.7.20", "IP address"), ("fe80::1", "IP address"),
                             ("Xboard.exampleX", "board"), ("tskey-auth", "token")):
-            self.assertIn(label, find_unmasked_values(text, VALUES), text)
+            self.assertIn(label, find_unmasked_values(text, FAKE_VALUES), text)
 
 
 class TestFindPrivateValues(unittest.TestCase):
@@ -79,28 +79,28 @@ class TestFindPrivateValues(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             (tmp / "hash").write_text(fake_swu.PWHASH + "\n")
-            (tmp / "keys").write_text(f"# note\nssh-ed25519 {KEY} ren at home\n")
+            (tmp / "keys").write_text(f"# note\nssh-ed25519 {FAKE_KEY} ren at home\n")
             (tmp / "sign").write_text("-----BEGIN X-----\nMIIsecretline\n-----END X-----\n")
             (tmp / "login").write_text("HAWKBIT_USER=sloth\nHAWKBIT_PASSWORD='made=up'\n")
-            cfg = types.SimpleNamespace(board="root@board.example", pwhash=tmp / "hash",
-                                        keys=tmp / "keys", sign_key=tmp / "sign",
-                                        hawkbit_login=tmp / "login")
+            fake_cfg = types.SimpleNamespace(board="root@board.example", pwhash=tmp / "hash",
+                                             keys=tmp / "keys", sign_key=tmp / "sign",
+                                             hawkbit_login=tmp / "login")
             with mock.patch("socket.gethostname", return_value="deerpc"), \
                  mock.patch.object(Path, "home", return_value=Path("/home/deeruser")), \
                  mock.patch.dict(os.environ, {"USER": "root"}):
-                values = dict(find_private_values(cfg))
+                values = dict(find_private_values(fake_cfg))
         self.assertEqual(values, {
-            fake_swu.PWHASH: "<password-hash>", KEY: "<ssh-key>",
+            fake_swu.PWHASH: "<password-hash>", FAKE_KEY: "<ssh-key>",
             "ren at home": "<ssh-key-comment>", "MIIsecretline": "<private-key>",
             "board.example": "<board>", "deerpc": "<pc-name>", "deeruser": "<user>",
             "made=up": "<server-password>"})  # not the user name: "sloth" is everywhere
 
     def test_missing_files(self):
         none = Path("/nonexistent")
-        cfg = types.SimpleNamespace(board=None, pwhash=none, keys=none, sign_key=none,
-                                    hawkbit_login=none)
+        fake_cfg = types.SimpleNamespace(board=None, pwhash=none, keys=none, sign_key=none,
+                                         hawkbit_login=none)
         self.assertTrue(all(new in ("<user>", "<pc-name>")
-                            for _, new in find_private_values(cfg)))
+                            for _, new in find_private_values(fake_cfg)))
 
 
 if __name__ == "__main__":

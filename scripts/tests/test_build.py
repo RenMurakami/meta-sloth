@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 import fake_swu  # also makes sloth_pipeline importable
-from support import run_cli
+from test_support import run_cli
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
 
@@ -24,7 +24,7 @@ id=$(echo "$*" | sed 's/.*SLOTH_BUILD_ID=\\([^ ]*\\) .*/\\1/')
 mkdir -p "$YOCTO_WORK/build-sloth/tmp/deploy/images/%(machine)s"
 exec python3 "$YOCTO_WORK/make-outputs.py" "$id"
 """
-MAKE_OUTPUTS = """import sys
+FAKE_BUILD = """import sys
 sys.path.insert(0, {tests!r})
 import fake_swu  # also makes sloth_pipeline importable
 from pathlib import Path
@@ -48,14 +48,14 @@ class TestBuild(unittest.TestCase):
                      ["-c", "user.name=t", "-c", "user.email=t@example.invalid",
                       "commit", "-q", "-m", "one"]):
             subprocess.run(["git", "-C", str(layer), *args], check=True)
-        shell = self.ws / "docker" / "yocto-shell.sh"
-        shell.parent.mkdir()
-        shell.write_text(FAKE_CONTAINER % {"machine": fake_swu.MACHINE})
-        shell.chmod(0o755)
-        docker = self.ws / "bin" / "docker"
-        docker.parent.mkdir()
-        docker.write_text("#!/bin/sh\necho sha256:fake\n")
-        docker.chmod(0o755)
+        fake_shell = self.ws / "docker" / "yocto-shell.sh"
+        fake_shell.parent.mkdir()
+        fake_shell.write_text(FAKE_CONTAINER % {"machine": fake_swu.MACHINE})
+        fake_shell.chmod(0o755)
+        fake_docker = self.ws / "bin" / "docker"
+        fake_docker.parent.mkdir()
+        fake_docker.write_text("#!/bin/sh\necho sha256:fake\n")
+        fake_docker.chmod(0o755)
         self.outputs()
         (self.ws / "sloth-authorized_keys").write_bytes(fake_swu.KEY)
         (self.ws / "sloth-root-password.hash").write_text(fake_swu.PWHASH)
@@ -63,7 +63,7 @@ class TestBuild(unittest.TestCase):
         (self.ws / "sloth-swupdate.pub").write_bytes(fake_swu.key_pair("ours")[1])
         env = {k: v for k, v in os.environ.items() if not k.startswith("SLOTH_")}
         env.update(SLOTH_WORKSPACE=str(self.ws), SLOTH_ARCHIVE=str(self.archive),
-                   PATH=f"{docker.parent}:{os.environ['PATH']}")
+                   PATH=f"{fake_docker.parent}:{os.environ['PATH']}")
         patch = mock.patch.dict(os.environ, env, clear=True)
         patch.start()
         self.addCleanup(patch.stop)
@@ -72,7 +72,7 @@ class TestBuild(unittest.TestCase):
         """What the next build leaves behind; options per image, see fake_swu.make_build()."""
         deploy = self.ws / "build-sloth/tmp/deploy/images" / fake_swu.MACHINE
         # The key pair must be the same in the other process, so it is stored.
-        (self.ws / "make-outputs.py").write_text(MAKE_OUTPUTS.format(
+        (self.ws / "make-outputs.py").write_text(FAKE_BUILD.format(
             tests=str(Path(fake_swu.__file__).parent), deploy=str(deploy), options=options)
             .replace("from pathlib import Path\n",
                      "from pathlib import Path\n"
@@ -86,12 +86,12 @@ class TestBuild(unittest.TestCase):
         return json.loads((directory / "build.json").read_text()), directory
 
     def test_a_second_build_at_the_same_time_stops(self):
-        first = allow_only_one_run(Settings().build_lock)
+        fake_run = allow_only_one_run(Settings().build_lock)
         status, out = run_cli("build")
         self.assertEqual(status, 2)
         self.assertIn("another sloth-pipeline build", out)
         self.assertEqual(list(self.archive.iterdir()), [])
-        first.close()
+        fake_run.close()
         self.assertEqual(run_cli("build")[0], 0)
 
     def test_good_build(self):

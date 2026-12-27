@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import support  # noqa: F401 - makes sloth_pipeline importable
+import test_support  # noqa: F401 - makes sloth_pipeline importable
 from sloth_pipeline.common.read_with_progress import read_with_progress
 
 

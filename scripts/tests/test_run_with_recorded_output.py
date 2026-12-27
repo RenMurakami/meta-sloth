@@ -5,7 +5,7 @@ import io
 import os
 import unittest
 
-import support  # noqa: F401 - makes sloth_pipeline importable
+import test_support  # noqa: F401 - makes sloth_pipeline importable
 from sloth_pipeline.tools.process.run_with_recorded_output import run_with_recorded_output
 
 
@@ -28,13 +28,13 @@ class TestRunWithRecordedOutput(unittest.TestCase):
         """More output than a pipe holds follows: the program must not get stuck."""
         lines = []
 
-        def record(line):
+        def spy_record(line):
             if line == "first\n":
                 raise KeyboardInterrupt
             lines.append(line)
 
         script = "echo first; yes | head -n 200000; echo cleaned up"
-        self.assertEqual(self.run_script(script, record), 130)
+        self.assertEqual(self.run_script(script, spy_record), 130)
         self.assertEqual((len(lines), lines[-1]), (200001, "cleaned up\n"))
         self.assertEqual(self.errors, "stopping ...\n")
 

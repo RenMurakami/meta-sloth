@@ -7,14 +7,14 @@ import threading
 import unittest
 from unittest import mock
 
-from cd_test_case import CdTestCase
 from fake_github import git
-from support import run_cli
+from test_case_cd import TestCaseCd
+from test_support import run_cli
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
 
 
-class TestCdDelivery(CdTestCase):
+class TestCdDelivery(TestCaseCd):
     def change_build(self, **changes):
         path = self.tmp / "archive/build-1/build.json"
         path.write_text(json.dumps({**json.loads(path.read_text()), **changes}))
@@ -27,66 +27,67 @@ class TestCdDelivery(CdTestCase):
         self.assertEqual(len(reasons), 1, self.text)
         self.assertEqual(self.sent("state", "cd-log"), "failure\n")
         self.assertIn(message, self.sent("delivery.txt", "cd-log"))
-        self.assertEqual((self.hawkbit.assigned, self.calls), ([], []))
+        self.assertEqual((self.fake_hawkbit.assigned, self.calls), ([], []))
         return self.text
 
     def test_delivers_the_build_of_ci(self):
         self.assertEqual(self.cd(), 0, self.text)
-        self.assertEqual([(m["name"], m["version"], m["type"]) for m in self.hawkbit.modules],
+        self.assertEqual([(m["name"], m["version"], m["type"]) for m in self.fake_hawkbit.modules],
                          [("sloth-image", "build-1", "os")])
-        self.assertEqual(self.hawkbit.sets[0]["modules"], [{"id": 1}])
-        self.assertEqual(self.hawkbit.files[1][0]["providedFilename"], "prod.swu")
-        self.assertEqual(self.hawkbit.assigned, [[1, [{"id": "sloth-01", "type": "forced"}]]])
-        self.assertNotIn(mock.call(30), self.sleep.call_args_list)  # it worked at once
+        self.assertEqual(self.fake_hawkbit.sets[0]["modules"], [{"id": 1}])
+        self.assertEqual(self.fake_hawkbit.files[1][0]["providedFilename"], "prod.swu")
+        self.assertEqual(self.fake_hawkbit.assigned, [[1, [{"id": "sloth-01", "type": "forced"}]]])
+        self.assertNotIn(mock.call(30), self.mock_sleep.call_args_list)  # it worked at once
 
     def test_again_does_nothing_twice(self):
         self.cd()
         self.assertEqual(self.cd(), 0, self.text)
         self.assertIn("assigned to the board before", self.text)
-        self.assertEqual((self.hawkbit.uploads, len(self.hawkbit.modules),
-                          len(self.hawkbit.sets), len(self.hawkbit.assigned)), (1, 1, 1, 1))
+        fake_hawkbit = self.fake_hawkbit
+        self.assertEqual((fake_hawkbit.uploads, len(fake_hawkbit.modules), len(fake_hawkbit.sets),
+                          len(fake_hawkbit.assigned)), (1, 1, 1, 1))
 
     def test_waits_for_a_ci_run_that_begins_later(self):
         """After a push of dev and main together, or behind another CI run."""
         shutil.rmtree(self.tmp / "archive/build-1")
 
-        def pause(_):
-            self.sleep.side_effect = None
+        def fake_sleep(_):
+            self.mock_sleep.side_effect = None
             run_cli("ci")
-        self.sleep.side_effect = pause
+        self.mock_sleep.side_effect = fake_sleep
         self.assertEqual(self.cd(), 0, self.text)
-        self.assertEqual(self.sleep.call_args_list[0], mock.call(10))
+        self.assertEqual(self.mock_sleep.call_args_list[0], mock.call(10))
         self.assertIn("Build: build-1 passed CI", self.text)
 
     def test_waits_for_a_ci_run(self):
-        ci_run = allow_only_one_run(Settings().ci_lock)
-        end = threading.Timer(0.5, ci_run.close)
+        fake_ci_run = allow_only_one_run(Settings().ci_lock)
+        end = threading.Timer(0.5, fake_ci_run.close)
         end.start()
         self.assertEqual(self.cd(), 0, self.text)
         self.assertIn("waiting for the CI run to finish", self.text)
         self.assertTrue(end.finished.is_set())
 
     def test_lost_connection(self):
-        self.hawkbit.problems = [0, 503]
+        self.fake_hawkbit.problems = [0, 503]
         self.assertEqual(self.cd(), 0, self.text)
         self.assertIn("try 2 of 3: hawkBit has a problem: HTTP 503; again in 30 seconds",
                       self.text)
-        self.assertEqual(self.sleep.call_args_list.count(mock.call(30)), 2)
-        self.assertEqual(len(self.hawkbit.assigned), 1)
+        self.assertEqual(self.mock_sleep.call_args_list.count(mock.call(30)), 2)
+        self.assertEqual(len(self.fake_hawkbit.assigned), 1)
 
     def test_no_connection(self):
-        self.hawkbit.problems = [0] * 9
+        self.fake_hawkbit.problems = [0] * 9
         self.assert_fails("hawkBit does not answer")
-        self.assertEqual(len(self.hawkbit.problems), 6)
-        self.assertEqual(self.sleep.call_count, 2)
+        self.assertEqual(len(self.fake_hawkbit.problems), 6)
+        self.assertEqual(self.mock_sleep.call_count, 2)
 
     def test_wrong_login(self):
-        self.login.write_text("HAWKBIT_USER=sloth\nHAWKBIT_PASSWORD=wrong-one\n")
+        self.fake_login.write_text("HAWKBIT_USER=sloth\nHAWKBIT_PASSWORD=wrong-one\n")
         self.assertNotIn("wrong-one", self.assert_fails("hawkBit does not accept the login"))
-        self.sleep.assert_not_called()
-        self.login.write_text("HAWKBIT_USER=sloth\n")
+        self.mock_sleep.assert_not_called()
+        self.fake_login.write_text("HAWKBIT_USER=sloth\n")
         self.assert_fails("HAWKBIT_PASSWORD is missing")
-        self.login.unlink()
+        self.fake_login.unlink()
         self.assert_fails("SLOTH_HAWKBIT_LOGIN")
 
     def test_hawkbit_does_not_know_the_board(self):
@@ -96,7 +97,7 @@ class TestCdDelivery(CdTestCase):
     def test_other_file_under_the_same_id(self):
         (self.tmp / "archive/build-1/prod.swu").write_bytes(b"damaged")
         self.assert_fails("wrong checksum")
-        self.hawkbit.files[1] = [{"hashes": {"sha256": "another"}}]
+        self.fake_hawkbit.files[1] = [{"hashes": {"sha256": "another"}}]
         self.assert_fails("hawkBit has another file as sloth-image build-1")
 
     def test_only_a_build_that_passed_ci(self):
@@ -117,7 +118,7 @@ class TestCdDelivery(CdTestCase):
         git(self.ws, "add", "new")
         git(self.ws, "commit", "-q", "-m", "other files")
         git(self.ws, "push", "-q")
-        self.hawkbit.assigned.clear()
+        self.fake_hawkbit.assigned.clear()
         self.assert_fails("CI has not built workspace", "main")
 
 

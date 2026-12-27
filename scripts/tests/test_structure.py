@@ -8,12 +8,13 @@ import importlib
 import re
 import unittest
 
-import support
+import test_support
 from sloth_pipeline import commands
 from sloth_pipeline.steps.step3_gate1 import checks
 
-PACKAGE = support.SCRIPTS / "sloth_pipeline"
-README = (support.SCRIPTS / "README.md").read_text()
+PACKAGE = test_support.SCRIPTS / "sloth_pipeline"
+TESTS = sorted((test_support.SCRIPTS / "tests").glob("*.py"))
+README = (test_support.SCRIPTS / "README.md").read_text()
 STEPS = sorted(path.name for path in (PACKAGE / "steps").glob("step*"))
 # What the files of each layer may import from the package, besides their own layer.
 MAY_USE = {
@@ -41,7 +42,7 @@ def imports(path):
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.ImportFrom):
             # from .file import name, in an __init__.py: the folder is the package.
-            package = path.relative_to(support.SCRIPTS).parts[:-1] if node.level else ()
+            package = path.relative_to(test_support.SCRIPTS).parts[:-1] if node.level else ()
             yield from ([*package, *node.module.split("."), alias.name] for alias in node.names)
         elif isinstance(node, ast.Import):
             yield from (alias.name.split(".") for alias in node.names)
@@ -73,6 +74,23 @@ def defined_names(path):
             yield node.name
         elif isinstance(node, ast.Assign):
             yield from (target.id for target in node.targets if isinstance(target, ast.Name))
+
+
+def stand_ins(path):
+    """The names in  patch(..., NAME),  patch(...) as NAME  and  NAME = Mock()  of a test file."""
+    def is_mock(node, *names):
+        return isinstance(node, ast.Call) and ast.unparse(node.func) in names
+
+    for node in ast.walk(ast.parse(path.read_text())):
+        found = []
+        if is_mock(node, "mock.patch", "mock.patch.object"):
+            found = node.args[1 if ast.unparse(node.func) == "mock.patch" else 2:][:1]
+        elif isinstance(node, ast.withitem) and is_mock(
+                node.context_expr, "mock.patch", "mock.patch.object"):
+            found = [node.optional_vars]
+        elif isinstance(node, ast.Assign) and is_mock(node.value, "mock.Mock", "mock.MagicMock"):
+            found = node.targets
+        yield from (item.id for item in found if isinstance(item, ast.Name))
 
 
 class TestLayers(unittest.TestCase):
@@ -165,6 +183,23 @@ class TestOneJob(unittest.TestCase):
     def test_every_file_says_what_its_job_is(self):
         for path in PACKAGE.rglob("*.py"):
             self.assertTrue(ast.get_docstring(ast.parse(path.read_text())), path)
+
+
+class TestNamesOfTests(unittest.TestCase):
+    """The first word says what it is: a test or a stand-in.  scripts/README.md, "Tests"."""
+
+    def test_files_and_classes(self):
+        for path in TESTS:
+            self.assertRegex(path.name, "^(test|fake|mock|spy)_")
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.ClassDef):
+                    self.assertRegex(node.name, "^(Test|Fake|Mock|Spy|_)", path)
+
+    def test_stand_ins(self):
+        """What a test puts in the place of something, and what unittest.mock makes for it."""
+        for path in TESTS:
+            for name in stand_ins(path):
+                self.assertRegex(name.lower(), "^(fake|mock|spy)_", path)
 
 
 class TestCommands(unittest.TestCase):

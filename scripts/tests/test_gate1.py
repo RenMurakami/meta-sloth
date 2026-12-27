@@ -154,10 +154,10 @@ class TestHelpers(unittest.TestCase):
                                       (b"root:*:1::::::\n", "WARN", "locked"),
                                       (b"root::1::::::\n", "FAIL", "EMPTY"),
                                       (b"daemon:*:1::::::\n", "FAIL", "no root entry")):
-            image = mock.Mock()
-            image.content.return_value = shadow
+            mock_image = mock.Mock()
+            mock_image.content.return_value = shadow
             with self.subTest(shadow):
-                found, detail = check_root_has_password(image)
+                found, detail = check_root_has_password(mock_image)
                 self.assertEqual(found, result)
                 self.assertTrue(detail.startswith(words), detail)
 

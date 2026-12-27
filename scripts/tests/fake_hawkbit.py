@@ -8,7 +8,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
-LOGIN = "sloth", "made-up"
+FAKE_LOGIN = "sloth", "made-up"
 
 
 class FakeHawkbit(ThreadingHTTPServer):
@@ -56,7 +56,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _handle(self, method):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        login = "Basic " + base64.b64encode(":".join(LOGIN).encode()).decode()
+        login = "Basic " + base64.b64encode(":".join(FAKE_LOGIN).encode()).decode()
         if self.server.problems:
             status = self.server.problems.pop(0)
             if not status:

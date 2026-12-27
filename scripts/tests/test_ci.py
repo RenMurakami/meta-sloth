@@ -6,11 +6,11 @@ import subprocess
 import unittest
 from unittest import mock
 
-from fake_github import SECRETS, GithubTestCase, git
-from support import run_cli
+from fake_github import SECRETS, TestCaseGithub, git
+from test_support import run_cli
 
 
-class TestCi(GithubTestCase):
+class TestCi(TestCaseGithub):
     def test_builds_the_pushed_commit(self):
         pushed = self.head(self.ws)
         (self.ws / "meta-sloth/scripts/sloth-pipeline").write_text("not committed")

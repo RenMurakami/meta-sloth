@@ -434,7 +434,8 @@ There are three layers. Each one uses only the layers below it.
 layers, no step uses a later one, a step is used only through its entries, private
 names and files start with `_`, a check of Gate 1 reads nothing by itself, a file
 with one function has its name, no two functions have the same name, no name holds
-a condition, no file has more than 120 lines.
+a condition, no file has more than 120 lines, and the names of tests and stand-ins
+start with the right word.
 
 ### Tests
 
@@ -450,13 +451,23 @@ python3 -m unittest discover -s ~/yocto/meta-sloth/scripts/tests
 The rules for them:
 
 - The main class comes first and has the name of its file: `TestGate2` in
-  `test_gate2.py`. Tests of another part go into the file of that part.
+  `test_gate2.py`. Tests of another part go into the file of that part. A class
+  that only prepares tests is a `TestCase...`, like `TestCaseCd`.
 - A test calls public functions only, also those in a `_file`. That a test needs
   a `_function` is no reason to make it public.
-- A stand-in that works by itself is a `fake_...`, like the hawkBit server; so is
-  made-up data. One that gives the answers a test tells it and records how it was
-  used is a `mock_...`, like the board
+- The first word of a name says what it is, for files, classes, functions and
+  variables: `test_` for tests and what they share, or the kind of stand-in
   ([Fowler, *Test Double*](https://martinfowler.com/bliki/TestDouble.html)).
+  Results and plain input values have no such word.
+
+  | Word | The stand-in | Example |
+  |---|---|---|
+  | `fake_` | works by itself, or is made-up data | the hawkBit server, `fake_state` |
+  | `mock_` | gives the answers a test tells it, and records how it was used | the board |
+  | `spy_` | only records what it gets | `spy_record` |
+
+- A function or method that is no test never starts with `test_`: unittest would
+  run it.
 
 ## sloth-target-check
 

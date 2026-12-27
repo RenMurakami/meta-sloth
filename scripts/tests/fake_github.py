@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import support  # noqa: F401 - makes sloth_pipeline importable
+import test_support  # noqa: F401 - makes sloth_pipeline importable
 
 SECRETS = ("sloth-authorized_keys", "sloth-root-password.hash",
            "sloth-swupdate.key", "sloth-swupdate.pub")
@@ -48,7 +48,7 @@ def git(where, *args):
     subprocess.run(["git", "-C", str(where), *args], check=True, capture_output=True)
 
 
-class GithubTestCase(unittest.TestCase):
+class TestCaseGithub(unittest.TestCase):
     """self.ws is a clone of ws.git, on the branch dev; its submodule is meta-sloth."""
 
     def setUp(self):

@@ -8,13 +8,13 @@ import time
 import unittest
 from unittest import mock
 
-from fake_github import GithubTestCase, git
-from fake_hawkbit import LOGIN, FakeHawkbit
-from support import run_cli
+from fake_github import TestCaseGithub, git
+from fake_hawkbit import FAKE_LOGIN, FakeHawkbit
+from test_support import run_cli
 from sloth_pipeline.steps.step8_report import print_background_run_info
 
 
-class TestHook(GithubTestCase):
+class TestHook(TestCaseGithub):
     def push(self, *args):
         """git push as an editor does it: without the settings of the shell.  Its output."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("SLOTH_")}
@@ -44,14 +44,15 @@ class TestHook(GithubTestCase):
 
     def test_push_of_main_starts_cd(self):
         """Also in the same push as dev: CD waits for the build of CI."""
-        hawkbit = FakeHawkbit()
-        self.addCleanup(hawkbit.stop)
-        hawkbit.board = [("error", "Image invalid")]  # the shortest way to an end
-        (self.tmp / "login").write_text("HAWKBIT_USER={}\nHAWKBIT_PASSWORD={}\n".format(*LOGIN))
+        fake_hawkbit = FakeHawkbit()
+        self.addCleanup(fake_hawkbit.stop)
+        fake_hawkbit.board = [("error", "Image invalid")]  # the shortest way to an end
+        fake_login = self.tmp / "login"
+        fake_login.write_text("HAWKBIT_USER={}\nHAWKBIT_PASSWORD={}\n".format(*FAKE_LOGIN))
         self.assertEqual(run_cli("hook", "dev", "--cd", "main")[0], 2)  # no SLOTH_BOARD
         with mock.patch.dict(os.environ, {"SLOTH_BOARD": "root@board.example",
-                                          "SLOTH_HAWKBIT_URL": hawkbit.url,
-                                          "SLOTH_HAWKBIT_LOGIN": str(self.tmp / "login")}):
+                                          "SLOTH_HAWKBIT_URL": fake_hawkbit.url,
+                                          "SLOTH_HAWKBIT_LOGIN": str(fake_login)}):
             out = run_cli("hook", "dev", "--cd", "main")[1]
         self.assertIn("to dev starts CI\n", out)
         self.assertIn("to main starts CD\n", out)
@@ -65,7 +66,7 @@ class TestHook(GithubTestCase):
         log = self.wait_for_result("sloth-cd.log", "build-1: FAIL")
         self.assertIn("Delivery: sloth-image build-1 to sloth-01", log)
         self.assertNotIn("the run before", log)
-        self.assertEqual(len(hawkbit.assigned), 1)
+        self.assertEqual(len(fake_hawkbit.assigned), 1)
         self.assertEqual(self.sent("commit", "cd-log").strip(), self.head(self.ws))
 
     def test_says_how_to_follow_a_run(self):

@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from mock_board import GATE2_FAIL, GATE2_PASS, LOG, mock_board, state
-from support import run_cli  # also makes sloth_pipeline importable
+from mock_board import FAKE_GATE2_FAIL, FAKE_GATE2_PASS, FAKE_LOG, fake_state, mock_board
+from test_support import run_cli  # also makes sloth_pipeline importable
 from sloth_pipeline.steps.step5_gate2 import _run_checks_on_board
 from sloth_pipeline.tools.board import ssh
 from sloth_pipeline.tools.board.send_swu import send_swu
@@ -54,9 +54,9 @@ class TestDeploy(unittest.TestCase):
         return status
 
     def test_good_build(self):
-        booting = state(NEW, 2, health="no")
-        self.assertEqual(self.deploy([state(OLD, 1), state(OLD, 1), None, booting,
-                                      state(NEW, 2), state(NEW, 4)]), 0)
+        booting = fake_state(NEW, 2, health="no")
+        self.assertEqual(self.deploy([fake_state(OLD, 1), fake_state(OLD, 1), None, booting,
+                                      fake_state(NEW, 2), fake_state(NEW, 4)]), 0)
         self.assertEqual(self.calls, ["install", "reboot", "check", "reboot", "check"])
         self.assertEqual(self.image()["gate4"]["verdict"], "pass")
         self.assertTrue((self.dir / "gate4-prod.txt").is_file())
@@ -64,16 +64,16 @@ class TestDeploy(unittest.TestCase):
 
     def test_gate2_failure_goes_back(self):
         # Boot 1 is slot 1, boot 2 slot 0 and boot 3 slot 1 again.
-        self.assertEqual(self.deploy([state(OLD, 1), state(NEW, 2), None, state(OLD, 3)],
-                                     checks=[GATE2_FAIL]), 1)
+        states = [fake_state(OLD, 1), fake_state(NEW, 2), None, fake_state(OLD, 3)]
+        self.assertEqual(self.deploy(states, checks=[FAKE_GATE2_FAIL]), 1)
         self.assertEqual(self.calls, ["install", "reboot", "check", "log", "switch 1", "reboot"])
         self.assertEqual(self.image()["status"], "rejected")
-        self.assertEqual((self.dir / "board-log-prod.txt").read_text(), LOG)
+        self.assertEqual((self.dir / "board-log-prod.txt").read_text(), FAKE_LOG)
         self.assertIn("rollback done: slot 1 runs sloth-image " + OLD, self.text)
 
     def test_gate4_failure_goes_back(self):
-        self.assertEqual(self.deploy([state(OLD, 1), state(NEW, 2), state(NEW, 4), state(OLD, 5)],
-                                     checks=[GATE2_PASS, GATE2_FAIL]), 1)
+        states = [fake_state(OLD, 1), fake_state(NEW, 2), fake_state(NEW, 4), fake_state(OLD, 5)]
+        self.assertEqual(self.deploy(states, checks=[FAKE_GATE2_PASS, FAKE_GATE2_FAIL]), 1)
         self.assertEqual(self.calls, ["install", "reboot", "check", "reboot", "check",
                                       "log", "switch 1", "reboot"])
         self.assertEqual(self.image()["gate2"]["verdict"], "pass")
@@ -81,31 +81,33 @@ class TestDeploy(unittest.TestCase):
         self.assertEqual(self.image()["status"], "rejected")
 
     def test_board_goes_back_by_itself_in_gate4(self):
-        self.assertEqual(self.deploy([state(OLD, 1), state(NEW, 2), None, state(OLD, 5)]), 1)
+        states = [fake_state(OLD, 1), fake_state(NEW, 2), None, fake_state(OLD, 5)]
+        self.assertEqual(self.deploy(states), 1)
         self.assertEqual(self.calls, ["install", "reboot", "check", "reboot"])
         self.assertEqual(self.image()["status"], "rejected")
         self.assertIn(OLD, self.image()["gate4"]["failed"][0])
 
     def test_lost_connection_starts_over(self):
-        new = state(NEW, 2)
-        self.assertEqual(self.pipeline(["gate2"], [new, None, new], checks=[None, GATE2_PASS]), 0)
+        new = fake_state(NEW, 2)
+        self.assertEqual(self.pipeline(["gate2"], [new, None, new],
+                                       checks=[None, FAKE_GATE2_PASS]), 0)
         self.assertEqual(self.calls, ["check", "check"])
         self.assertIn("starting over", self.text)
         self.assertEqual(self.image()["status"], "verified")
 
     def test_reboot_during_the_checks_fails(self):
-        self.assertEqual(self.pipeline(["gate2"], [state(NEW, 2), None, state(NEW, 4)],
-                                       checks=[None, GATE2_PASS]), 1)
+        self.assertEqual(self.pipeline(["gate2"], [fake_state(NEW, 2), None, fake_state(NEW, 4)],
+                                       checks=[None, FAKE_GATE2_PASS]), 1)
         self.assertEqual(self.image()["gate2"]["failed"],
                          ["the board rebooted during the checks"])
 
     def test_connection_lost_again_and_again(self):
-        self.assertEqual(self.pipeline(["gate2"], [state(NEW, 2)], checks=[None]), 1)
+        self.assertEqual(self.pipeline(["gate2"], [fake_state(NEW, 2)], checks=[None]), 1)
         self.assertEqual(self.calls, ["check"] * _run_checks_on_board._ATTEMPTS)
 
     def test_connection_lost_for_good(self):
         # Nothing can be rolled back, but the result and the reason are kept.
-        self.assertEqual(self.deploy([state(OLD, 1), state(NEW, 2), None], checks=[None],
+        self.assertEqual(self.deploy([fake_state(OLD, 1), fake_state(NEW, 2), None], checks=[None],
                                      log=None), 1)
         self.assertEqual(self.calls, ["install", "reboot", "check", "log"])
         self.assertEqual(self.image()["gate2"]["failed"],
@@ -113,67 +115,70 @@ class TestDeploy(unittest.TestCase):
         self.assertIn("rollback FAIL: cannot reach the board", self.text)
 
     def test_gate4_command(self):
-        self.assertEqual(self.pipeline(["gate4"], [state(NEW, 2), None, state(NEW, 4)]), 0)
+        states = [fake_state(NEW, 2), None, fake_state(NEW, 4)]
+        self.assertEqual(self.pipeline(["gate4"], states), 0)
         self.assertEqual(self.calls, ["reboot", "check"])
-        self.assertEqual(self.pipeline(["gate4"], [state(NEW, 2), state(NEW, 4)],
-                                       checks=[GATE2_FAIL]), 1)
+        self.assertEqual(self.pipeline(["gate4"], [fake_state(NEW, 2), fake_state(NEW, 4)],
+                                       checks=[FAKE_GATE2_FAIL]), 1)
         self.assertEqual(self.calls, ["reboot", "check"])
-        self.assertEqual(self.pipeline(["gate4"], [state(NEW, 2, health="no")]), 2)
+        self.assertEqual(self.pipeline(["gate4"], [fake_state(NEW, 2, health="no")]), 2)
         self.assertEqual(self.calls, [])
 
     def test_same_build_in_the_other_slot_fails_gate4(self):
-        self.assertEqual(self.pipeline(["gate4"], [state(NEW, 2), state(NEW, 3)]), 1)
+        self.assertEqual(self.pipeline(["gate4"], [fake_state(NEW, 2), fake_state(NEW, 3)]), 1)
         self.assertIn("changed to slot 1", self.text)
 
     def test_rollback_command(self):
-        self.assertEqual(self.pipeline(["rollback"], [state(NEW, 2), None, state(OLD, 3)]), 0)
+        states = [fake_state(NEW, 2), None, fake_state(OLD, 3)]
+        self.assertEqual(self.pipeline(["rollback"], states), 0)
         self.assertEqual(self.calls, ["log", "switch 1", "reboot"])
         self.assertEqual(self.image()["status"], "checked")
 
     def test_rollback_needs_a_bootable_slot(self):
-        self.assertEqual(self.pipeline(["rollback"], [state(NEW, 2)], can_switch=False), 1)
+        self.assertEqual(self.pipeline(["rollback"], [fake_state(NEW, 2)], can_switch=False), 1)
         self.assertEqual(self.calls, ["log", "switch 1"])
         self.assertIn("still runs", self.text)
 
     def test_rollback_ends_in_the_same_slot(self):
-        self.assertEqual(self.pipeline(["rollback"], [state(NEW, 2), state(NEW, 4)]), 1)
+        self.assertEqual(self.pipeline(["rollback"], [fake_state(NEW, 2), fake_state(NEW, 4)]), 1)
         self.assertIn("rollback FAIL: it runs slot 0", self.text)
 
     def test_rollback_board_never_comes_back(self):
-        self.assertEqual(self.pipeline(["rollback"], [state(NEW, 2), None]), 1)
+        self.assertEqual(self.pipeline(["rollback"], [fake_state(NEW, 2), None]), 1)
         self.assertIn("no healthy boot", self.text)
 
     def test_refused_file_does_not_reboot(self):
-        self.assertEqual(self.deploy([state(OLD, 1)], installed=False), 1)
+        self.assertEqual(self.deploy([fake_state(OLD, 1)], installed=False), 1)
         self.assertEqual(self.calls, ["install"])
         self.assertIn("NOT installed", self.text)
         self.assertEqual(self.image()["status"], "checked")
 
     def test_board_goes_back_to_the_old_build(self):
-        failing = state(NEW, 2, health="no")
-        self.assertEqual(self.deploy([state(OLD, 1), None, failing, None, state(OLD, 5)]), 1)
+        failing = fake_state(NEW, 2, health="no")
+        states = [fake_state(OLD, 1), None, failing, None, fake_state(OLD, 5)]
+        self.assertEqual(self.deploy(states), 1)
         self.assertEqual(self.calls, ["install", "reboot"])
         self.assertEqual(self.image()["status"], "rejected")
         self.assertIn(OLD, self.image()["gate2"]["failed"][0])
 
     def test_board_never_comes_back(self):
-        self.assertEqual(self.deploy([state(OLD, 1), None]), 1)
+        self.assertEqual(self.deploy([fake_state(OLD, 1), None]), 1)
         self.assertEqual(self.image()["status"], "rejected")
         self.assertIn("no healthy boot", self.text)
 
     def test_stops_before_touching_the_board(self):
-        for name, now in (("already runs", state(NEW, 1)),
-                          ("health gate", state(OLD, 1, health="no")),
-                          ("the build is for", state(OLD, 1, machine="other"))):
+        for name, now in (("already runs", fake_state(NEW, 1)),
+                          ("health gate", fake_state(OLD, 1, health="no")),
+                          ("the build is for", fake_state(OLD, 1, machine="other"))):
             with self.subTest(name):
                 self.assertEqual(self.deploy([now]), 2)
                 self.assertEqual(self.calls, [])
                 self.assertIn(name, self.text)
 
     def test_unusable_builds(self):
-        self.assertEqual(self.deploy([state(OLD, 1)], build="20260101-0000-0000000"), 2)
+        self.assertEqual(self.deploy([fake_state(OLD, 1)], build="20260101-0000-0000000"), 2)
         self.write_build("failed")
-        self.assertEqual(self.deploy([state(OLD, 1)]), 2)
+        self.assertEqual(self.deploy([fake_state(OLD, 1)]), 2)
         self.assertIn("failed Gate 1", self.text)
         self.assertEqual(self.calls, [])
 

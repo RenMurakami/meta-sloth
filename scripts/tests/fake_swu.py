@@ -16,7 +16,7 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-import support  # noqa: F401 - makes sloth_pipeline importable
+import test_support  # noqa: F401 - makes sloth_pipeline importable
 from sloth_pipeline.steps.step3_gate1._image_data import Expected
 
 MACHINE = "sloth-orin-nano-nvme"

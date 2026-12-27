@@ -5,7 +5,7 @@ import io
 import unittest
 from unittest import mock
 
-import support  # noqa: F401 - makes sloth_pipeline importable
+import test_support  # noqa: F401 - makes sloth_pipeline importable
 from sloth_pipeline.tools.board import ssh
 
 

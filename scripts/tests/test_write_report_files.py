@@ -10,7 +10,7 @@ from sloth_pipeline.steps.step8_report.make_report import TITLES, make_report
 from sloth_pipeline.steps.step8_report.write_report_files import _WORKFLOWS, write_report_files
 from sloth_pipeline.tools.github.make_actions_page_url import make_actions_page_url
 
-VALUES = [(fake_swu.PWHASH, "<password-hash>"), ("alice", "<user>")]
+FAKE_VALUES = [(fake_swu.PWHASH, "<password-hash>"), ("alice", "<user>")]
 
 
 class TestWriteReportFiles(unittest.TestCase):
@@ -20,7 +20,7 @@ class TestWriteReportFiles(unittest.TestCase):
         self.dest = Path(tmp.name)
 
     def write(self, **parts):
-        write_report_files(self.dest, make_report("ci", "ID", "c0ffee", parts), VALUES)
+        write_report_files(self.dest, make_report("ci", "ID", "c0ffee", parts), FAKE_VALUES)
 
     def show(self, part):
         return subprocess.run(["bash", "show.sh", part], cwd=self.dest, capture_output=True,
@@ -36,10 +36,10 @@ class TestWriteReportFiles(unittest.TestCase):
         self.assertIn("<password-hash>", (self.dest / "summary.md").read_text())
 
     def test_log_with_leftovers_is_not_sent(self):
-        values = [("secret-name", "<pc-name>")]
+        fake_values = [("secret-name", "<pc-name>")]
         # Glued to other letters, so mask_private_values() does not see a whole word.
         parts = {"build": (False, "a\nxsecret-namex\n")}
-        write_report_files(self.dest, make_report("ci", "ID", "c0ffee", parts), values)
+        write_report_files(self.dest, make_report("ci", "ID", "c0ffee", parts), fake_values)
         text = (self.dest / "build.txt").read_text()
         self.assertIn("This log is not shown", text)
         self.assertIn("pc-name", text)

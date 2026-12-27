@@ -3,11 +3,11 @@
 import json
 import unittest
 
-from fake_github import GithubTestCase, git
-from support import run_cli
+from fake_github import TestCaseGithub, git
+from test_support import run_cli
 
 
-class TestReport(GithubTestCase):
+class TestReport(TestCaseGithub):
     def test_github_refuses_the_result(self):
         hook = self.tmp / "ws.git/hooks/pre-receive"
         hook.parent.mkdir(exist_ok=True)
