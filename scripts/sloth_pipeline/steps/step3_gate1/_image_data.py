@@ -28,7 +28,7 @@ class Image:
     expected: Expected
     package: SwuContent                # the .swu
     size: int                       # of the .swu
-    signature_ok: bool              # by our key
+    is_signature_valid: bool        # by our key
     our_pubkey: bytes               # None if the file is missing
     our_keys: bytes                 # None if the file is missing
     settings: dict                  # testdata.json

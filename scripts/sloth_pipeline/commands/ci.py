@@ -20,8 +20,8 @@ from sloth_pipeline.config.default_settings import CI_KAS_CONFIG
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step1_checkout import (
     checkout_files, copy_secrets, find_commit, find_pushed_branch)
-from sloth_pipeline.steps.step2_build import build_checked_out_commit
-from sloth_pipeline.steps.step8_report import print_run_info, report_ci_result
+from sloth_pipeline.steps.step2_build import run_build_of_commit
+from sloth_pipeline.steps.step8_report import print_run_info, publish_ci_result
 from sloth_pipeline.tools.archive.find_newest_build import find_newest_build
 from sloth_pipeline.tools.git.run_git import git
 from sloth_pipeline.tools.process.start_pipeline_in_background import (
@@ -67,12 +67,12 @@ def ci_command(args):
         checkout_files(ci_dir, commit)
         copy_secrets(cfg, ci_dir)
     except StopWithError as stop:
-        report_ci_result(cfg, commit, started, 2, f"ERROR: {stop.msg}\n")
+        publish_ci_result(cfg, commit, started, 2, f"ERROR: {stop.msg}\n")
         raise
     meta_sloth = git(ci_dir / "meta-sloth", "rev-parse", "--short=7", "HEAD")
     print(f"sloth-pipeline: CI of workspace {commit[:7]}, meta-sloth {meta_sloth}"
           f"  (in {ci_dir})")
-    status, output = build_checked_out_commit(ci_dir)
+    status, output = run_build_of_commit(ci_dir)
     if status != 130:  # stopped with Ctrl-C: no result to show
-        report_ci_result(cfg, commit, started, status, output)
+        publish_ci_result(cfg, commit, started, status, output)
     return status

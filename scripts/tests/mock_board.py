@@ -6,10 +6,10 @@ from unittest import mock
 
 import test_support  # noqa: F401 - makes sloth_pipeline importable
 from sloth_pipeline.tools.board import ssh
-from sloth_pipeline.tools.board.board_state import _STATE_COMMAND
+from sloth_pipeline.tools.board.state import _STATE_COMMAND
 
 # The file, not the function of the same name that the step's __init__.py gives.
-INSTALL_SWU = importlib.import_module("sloth_pipeline.steps.step4_install.install_swu")
+WRITE_OTHER_SLOT = importlib.import_module("sloth_pipeline.steps.step4_install.write_other_slot")
 
 FAKE_GATE2_PASS = "PASS  swupdate runs: active\n=== summary: 0 FAIL\n"
 FAKE_GATE2_FAIL = "FAIL  no failed units\n=== summary: 1 FAIL\n"
@@ -65,5 +65,5 @@ def mock_board(states, checks=(FAKE_GATE2_PASS,), installed=True, can_switch=Tru
         return installed, "SWUpdate *failed* !\n"
 
     with mock.patch.object(ssh, "try_to_run_on_board", mock_try_run), \
-            mock.patch.object(INSTALL_SWU, "send_swu", mock_install):
+            mock.patch.object(WRITE_OTHER_SLOT, "send_swu", mock_install):
         yield calls

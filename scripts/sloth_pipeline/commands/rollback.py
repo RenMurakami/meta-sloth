@@ -8,7 +8,7 @@ from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step7_rollback import go_back_to_other_slot
-from sloth_pipeline.tools.board.board_state import read_board_state
+from sloth_pipeline.tools.board.state import read_board_state
 
 
 @define_command("rollback", "save the board's log and go back to the other slot")

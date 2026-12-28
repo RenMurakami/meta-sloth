@@ -41,9 +41,11 @@ def imports(path):
     """The modules a file imports, as lists of names: sloth_pipeline.tools.git.run and so on."""
     for node in ast.walk(ast.parse(path.read_text())):
         if isinstance(node, ast.ImportFrom):
-            # from .file import name, in an __init__.py: the folder is the package.
+            # from .file import name, or from . import file, in an __init__.py: the
+            # folder is the package.
             package = path.relative_to(test_support.SCRIPTS).parts[:-1] if node.level else ()
-            yield from ([*package, *node.module.split("."), alias.name] for alias in node.names)
+            module = node.module.split(".") if node.module else ()
+            yield from ([*package, *module, alias.name] for alias in node.names)
         elif isinstance(node, ast.Import):
             yield from (alias.name.split(".") for alias in node.names)
 
@@ -173,6 +175,13 @@ class TestOneJob(unittest.TestCase):
             if len(names) == 1:
                 self.assertEqual(path.stem.lstrip("_") + suffix, names[0], path)
 
+    def test_a_file_does_not_repeat_its_folder(self):
+        """checks/login.py, not checks/check_login.py: the path says "check" already."""
+        for path in files("."):
+            folder = re.sub(r"^step\d+_", "", path.parent.name)
+            first_word = path.stem.lstrip("_").split("_")[0]
+            self.assertNotIn(first_word, (folder, folder.removesuffix("s")), path)
+
     def test_names_hold_no_condition(self):
         for path in PACKAGE.rglob("*.py"):
             names = [node.name for node in ast.walk(ast.parse(path.read_text()))
@@ -232,8 +241,9 @@ class TestSteps(unittest.TestCase):
 
 class TestGate1Checks(unittest.TestCase):
     def test_every_check_is_listed(self):
-        there = {path.stem for path in files("steps/step3_gate1/checks")}
-        self.assertEqual({check.__name__ for check in checks.CHECKS}, there)
+        there = [name for path in files("steps/step3_gate1/checks") for name in defined_names(path)
+                 if name[0] != "_"]
+        self.assertCountEqual([check.__name__ for check in checks.CHECKS], there)
 
     def test_a_check_only_judges(self):
         """No files, no programs: everything comes from load_image_data()."""

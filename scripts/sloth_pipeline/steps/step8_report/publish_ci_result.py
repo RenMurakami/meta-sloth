@@ -6,7 +6,7 @@ from sloth_pipeline.steps.step8_report.send_result_to_github import send_result_
 from sloth_pipeline.tools.archive.find_newest_build import find_newest_build
 
 
-def report_ci_result(cfg, commit, started, status, output):
+def publish_ci_result(cfg, commit, started, status, output):
     """Send the result of the build that started then.  A problem here does not change it."""
     build = find_newest_build(cfg.archive, commit, since=started)
     if build:

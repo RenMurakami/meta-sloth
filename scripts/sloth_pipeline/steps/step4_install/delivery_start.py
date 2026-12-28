@@ -10,7 +10,7 @@ from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.common.try_three_times import try_three_times
 from sloth_pipeline.config.image_names import IMAGES
 from sloth_pipeline.tools.archive.save_gate_result import save_boot_problem
-from sloth_pipeline.tools.board.board_state import (
+from sloth_pipeline.tools.board.state import (
     has_passed_health_gate, is_update_written, read_board_state)
 from sloth_pipeline.tools.board.ssh import BoardUnreachable
 from sloth_pipeline.tools.board.wait_for_board import (

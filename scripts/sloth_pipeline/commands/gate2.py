@@ -7,7 +7,7 @@ board runs: gate2-<kind>.txt and the "gate2" part of build.json.
 from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step5_gate2 import run_gate2
-from sloth_pipeline.tools.board.board_state import read_board_state
+from sloth_pipeline.tools.board.state import read_board_state
 
 
 def _add_gate2_arguments(parser):

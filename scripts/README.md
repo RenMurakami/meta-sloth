@@ -18,7 +18,7 @@ scripts/
 │   │   ├── step1_checkout/     get the commit from GitHub, with the secrets
 │   │   ├── step2_build/        build it and keep the outputs
 │   │   ├── step3_gate1/        check the .swu on the PC
-│   │   │   └── checks/         one file per check
+│   │   │   └── checks/         one file per topic: swu, rootfs, login, build_settings
 │   │   ├── step4_install/      put it on the board and start it
 │   │   ├── step5_gate2/        check the running board
 │   │   ├── step6_gate4/        reboot, and check the board again
@@ -347,10 +347,10 @@ each one.
 | no bench tools | `gdb`, `strace`, `gst-perf` or `gst-shark` is in `sloth-image` |
 | `.swu` size | never fails; a warning when it changed by more than 15% since the last build |
 
-To add a check, write a new file in
+To add a check, write a function in the file of its topic in
 [`steps/step3_gate1/checks/`](sloth_pipeline/steps/step3_gate1/checks/) and add
-its function to the list `CHECKS` in the `__init__.py` there. Then add a row here
-and a test in [`tests/test_gate1.py`](tests/test_gate1.py).
+it to the list `CHECKS` in the `__init__.py` there. Then add a row here and a test
+in [`tests/test_gate1.py`](tests/test_gate1.py).
 
 ### Deploy
 
@@ -415,7 +415,7 @@ The code is made of functions, not of classes. These principles shape it:
 | Principle | Here |
 |---|---|
 | **Do one thing.** "Make each program do one thing well" ([McIlroy, Pinson and Tague, 1978](https://danluu.com/mcilroy-unix/)) | One file does one job, and its first line says which. |
-| **Names that say it, and only once.** "Use Intention-Revealing Names", "Use Searchable Names" (Robert C. Martin, *Clean Code*, chapter 2). The form is that of [PEP 8](https://peps.python.org/pep-0008/#naming-conventions): lowercase words joined with `_`, and short names for files | A name says what is done to what: `copy_secrets`, `check_root_has_password`. The file has the same name; it does not repeat its folder, so `commands/check.py` holds `check_command`. A question with a yes or no answer starts with `is_` or `has_`, like `is_update_written`. The `if` is where it is asked, not in a name. No two functions share a name, so a search or an error leads to one place. What starts with `_` is private: a name to its file, an attribute to its class, a file to its folder. |
+| **Names that say it, and only once.** "Use Intention-Revealing Names", "Use Searchable Names" (Robert C. Martin, *Clean Code*, chapter 2). The form is that of [PEP 8](https://peps.python.org/pep-0008/#naming-conventions): lowercase words joined with `_`, and short names for files | A name says what is done to what: `copy_secrets`, `check_root_password`. A file with one function has its name, a file with several has the name of their topic: `checks/login.py`, as in [Django](https://github.com/django/django/tree/main/django/core/checks). No file name begins with the name of its folder, so `commands/check.py` holds `check_command`. A question with a yes or no answer starts with `is_` or `has_`, like `is_update_written`. The `if` is where it is asked, not in a name. No two functions share a name, so a search or an error leads to one place. What starts with `_` is private: a name to its file, an attribute to its class, a file to its folder. |
 | **Functional core, imperative shell.** Decide in functions that only compute; read, write and start programs in a thin layer around them ([Gary Bernhardt](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell)) | `_load_image_data.py` reads the `.swu`; the files in `checks/` only judge what it read. `_make_kas_command.py` makes the command; `run_kas_in_container.py` runs it. |
 | **Hide one decision per module.** A decision that may change is known in one place only ([Parnas, 1972](https://cse.sc.edu/~mgv/csce330f24/ParnasCriteria.pdf)) | Only `tools/archive/` knows `build.json`. Only `tools/board/` knows SSH and `nvbootctrl`. |
 | **High cohesion, low coupling.** What belongs together lies together, and the parts know little of each other ([Stevens, Myers and Constantine, 1974](https://dblp.uni-trier.de/rec/journals/ibmsj/StevensMC74.html)) | One folder per step. Values are passed as arguments; there is no global state. |
@@ -434,16 +434,16 @@ There are three layers. Each one uses only the layers below it.
 | To add | Do this |
 |---|---|
 | a command | a file in `commands/` with the name of the command, in it a function `<name>_command` under `@define_command(...)`, and the function in `commands/__init__.py` |
-| a Gate 1 check | a file in `steps/step3_gate1/checks/` with a function under `@define_check(...)`, the function in the `__init__.py` there, and a row under [Gate 1](#gate-1) |
+| a Gate 1 check | a function under `@define_check(...)` in the file of its topic in `steps/step3_gate1/checks/`, the function in `CHECKS` in the `__init__.py` there, and a row under [Gate 1](#gate-1) |
 | a check on the board | a file in `board/sloth-target-check/` |
 | a setting | `config/settings.py`, its default in `config/default_settings.py`, and the table under [Settings](#settings) |
 
 [`tests/test_structure.py`](tests/test_structure.py) checks the rules: the
 layers, no step uses a later one, a step is used only through its entries, private
 names and files start with `_`, a check of Gate 1 reads nothing by itself, a file
-with one function has its name, no two functions have the same name, no name holds
-a condition, no file has more than 120 lines, and the names of tests and stand-ins
-start with the right word.
+with one function has its name, no file name begins with the name of its folder, no
+two functions have the same name, no name holds a condition, no file has more than
+120 lines, and the names of tests and stand-ins start with the right word.
 
 ### Tests
 

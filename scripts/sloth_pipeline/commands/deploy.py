@@ -9,10 +9,10 @@ from sloth_pipeline.common.command_arguments import add_build_id_argument
 from sloth_pipeline.common.stop_with_error import stop_with_error
 from sloth_pipeline.config.image_names import IMAGES
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step4_install import find_swu, install_swu
+from sloth_pipeline.steps.step4_install import find_swu, write_other_slot
 from sloth_pipeline.steps.step7_rollback import run_gates_with_rollback
 from sloth_pipeline.tools.archive.save_gate_result import save_boot_problem
-from sloth_pipeline.tools.board.board_state import has_passed_health_gate, read_board_state
+from sloth_pipeline.tools.board.state import has_passed_health_gate, read_board_state
 from sloth_pipeline.tools.board.reboot_board import reboot_into_build
 
 
@@ -37,7 +37,7 @@ def deploy_command(args):
     old = f"{before['SLOTH_BUILD_ID']} ({before['IMAGE_BASENAME']})"
     print(f"Deploy: {image} {args.id}\n"
           f"  slot {before['SLOT']} runs {old} and stays as the fallback")
-    if not install_swu(address, swu):
+    if not write_other_slot(address, swu):
         print(f"\nsloth-pipeline: {args.id}: NOT installed.  The board still runs {old}.\n"
               "  Why: ssh $SLOTH_BOARD journalctl -b -u swupdate -n 30")
         return 1

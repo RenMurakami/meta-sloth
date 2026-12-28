@@ -7,7 +7,7 @@ from sloth_pipeline.config.default_settings import CI_KAS_CONFIG
 from sloth_pipeline.tools.process.run_with_recorded_output import run_with_recorded_output
 
 
-def build_checked_out_commit(ci_dir):
+def run_build_of_commit(ci_dir):
     """Run the `sloth-pipeline build` of the commit in ci_dir.  Returns (exit status, output)."""
     # Settings for the workspace must not reach the build in ci_dir.
     env = {k: v for k, v in os.environ.items()
