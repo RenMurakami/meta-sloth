@@ -8,12 +8,13 @@ import importlib
 import re
 import unittest
 
-import test_support
+from shared import test_support
 from sloth_pipeline import commands
 from sloth_pipeline.steps.step3_gate1 import checks
 
 PACKAGE = test_support.SCRIPTS / "sloth_pipeline"
-TESTS = sorted((test_support.SCRIPTS / "tests").glob("*.py"))
+TESTS = [path for path in sorted((test_support.SCRIPTS / "tests").rglob("*.py"))
+         if path.name != "__init__.py"]
 README = (test_support.SCRIPTS / "README.md").read_text()
 STEPS = sorted(path.name for path in (PACKAGE / "steps").glob("step*"))
 # What the files of each layer may import from the package, besides their own layer.
@@ -198,6 +199,14 @@ class TestOneJob(unittest.TestCase):
 class TestNamesOfTests(unittest.TestCase):
     """The first word says what it is: a test or a stand-in.  scripts/README.md, "Tests"."""
 
+    def test_folders(self):
+        """unittest passes over a folder without an __init__.py and says nothing."""
+        for path in TESTS:
+            self.assertTrue((path.parent / "__init__.py").exists() or path.parent.name == "tests",
+                            path)
+            is_shared = not re.search(r"^ +def test_", path.read_text(), re.MULTILINE)
+            self.assertEqual(is_shared, path.parent.name == "shared", path)
+
     def test_files_and_classes(self):
         for path in TESTS:
             self.assertRegex(path.name, "^(test|fake|mock|spy)_")
@@ -259,7 +268,3 @@ class TestGate1Checks(unittest.TestCase):
         for check in checks.CHECKS:
             if check.title not in ("rootfs archive", "build settings", "L4T version"):  # not a rule
                 self.assertTrue(f"| {check.title} |" in README.replace("`", ""), check.title)
-
-
-if __name__ == "__main__":
-    unittest.main()

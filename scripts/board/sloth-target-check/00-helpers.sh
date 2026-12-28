@@ -1,7 +1,7 @@
 #!/bin/sh
 # sloth-target-check: is a board with sloth-image or sloth-image-dev healthy?
 #
-# One file per check, all in this folder.  They run as ONE script, in the order of
+# One file per section, all in this folder.  They run as ONE script, in the order of
 # their numbers: this file first, 99-summary.sh last.  "sloth-pipeline gate2" does
 # that.  By hand, from the workspace on the PC:
 #   cat meta-sloth/scripts/board/sloth-target-check/*.sh | \
@@ -14,8 +14,11 @@
 # pasted into a verification record as it is.  The exit status is the FAIL count.
 # The shell is that of busybox: no bash-isms.
 #
-# To add a check: a new file with a number between its neighbours.  Files with the
-# same first digits belong to one section; the first of them prints its "===".
+# To add a check: put it into the file of its section.  A new section is a new file;
+# it begins with its "===", and its number is its place in the order:
+#   1x to 6x  the board starts and keeps running, also after a fault
+#   7x, 8x    the system: services, updates, log, network, SSH
+#   9x        what the application needs, and the tools of the dev image
 
 fails=0
 pass() { echo "PASS  $*"; }

@@ -1,7 +1,7 @@
 """Running the checks of Gate 1 on one image."""
 
 from sloth_pipeline.steps.step3_gate1._check_results import FAIL, make_result
-from sloth_pipeline.steps.step3_gate1._load_image_data import load_image_data
+from sloth_pipeline.steps.step3_gate1._image_data import load_image_data
 from sloth_pipeline.steps.step3_gate1.checks import CHECKS
 
 

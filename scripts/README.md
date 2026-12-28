@@ -20,16 +20,23 @@ scripts/
 │   │   ├── step3_gate1/        check the .swu on the PC
 │   │   │   └── checks/         one file per topic: swu, rootfs, login, build_settings
 │   │   ├── step4_install/      put it on the board and start it
+│   │   │   └── delivery/       the way of `cd`, like an update in the field
 │   │   ├── step5_gate2/        check the running board
 │   │   ├── step6_gate4/        reboot, and check the board again
 │   │   ├── step7_rollback/     go back; only if a gate on the board failed
 │   │   └── step8_report/       show the result on GitHub
+│   │       ├── content/        what a report says
+│   │       ├── privacy/        hide what is private in the logs
+│   │       └── upload/         write the report as files, pack them, send them to GitHub
 │   ├── tools/              one folder per thing outside: archive, board, Git, ...
 │   ├── config/             settings from the environment
 │   └── common/             small helpers
 ├── board/                  scripts that run on the board
-│   └── sloth-target-check/     one file per check, run in the order of their numbers
-└── tests/                  unit tests for sloth_pipeline
+│   └── sloth-target-check/     one file per section, run in the order of their numbers
+└── tests/                  unit tests, in the same folders as what they test
+    ├── commands/, steps/, tools/
+    ├── workflows/              the workflows on GitHub
+    └── shared/                 what several tests use: the stand-ins
 ```
 
 Which steps a command runs:
@@ -369,7 +376,7 @@ each one.
 To add a check, write a function in the file of its topic in
 [`steps/step3_gate1/checks/`](sloth_pipeline/steps/step3_gate1/checks/) and add
 it to the list `CHECKS` in the `__init__.py` there. Then add a row here and a test
-in [`tests/test_gate1.py`](tests/test_gate1.py).
+in [`tests/steps/test_gate1.py`](tests/steps/test_gate1.py).
 
 ### Deploy
 
@@ -417,9 +424,9 @@ that build's archive folder. `list` then shows the image as:
 | `rejected` | the last gate on the board failed, or the board did not start the build |
 | `failed` | the build or Gate 1 failed |
 
-To add a check, write a new file in
-[`board/sloth-target-check/`](board/sloth-target-check/). Its number is its place
-in the order.
+To add a check, put it into the file of its section in
+[`board/sloth-target-check/`](board/sloth-target-check/). A new section is a new
+file, and its number is its place in the order.
 
 ### Gate 4
 
@@ -435,9 +442,9 @@ The code is made of functions, not of classes. These principles shape it:
 |---|---|
 | **Do one thing.** "Make each program do one thing well" ([McIlroy, Pinson and Tague, 1978](https://danluu.com/mcilroy-unix/)) | One file does one job, and its first line says which. |
 | **Names that say it, and only once.** "Use Intention-Revealing Names", "Use Searchable Names" (Robert C. Martin, *Clean Code*, chapter 2). The form is that of [PEP 8](https://peps.python.org/pep-0008/#naming-conventions): lowercase words joined with `_`, and short names for files | A name says what is done to what: `copy_secrets`, `check_root_password`. A file with one function has its name, a file with several has the name of their topic: `checks/login.py`, as in [Django](https://github.com/django/django/tree/main/django/core/checks). No file name begins with the name of its folder, so `commands/check.py` holds `check_command`. A question with a yes or no answer starts with `is_` or `has_`, like `is_update_written`. The `if` is where it is asked, not in a name. No two functions share a name, so a search or an error leads to one place. What starts with `_` is private: a name to its file, an attribute to its class, a file to its folder. |
-| **Functional core, imperative shell.** Decide in functions that only compute; read, write and start programs in a thin layer around them ([Gary Bernhardt](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell)) | `_load_image_data.py` reads the `.swu`; the files in `checks/` only judge what it read. `_make_kas_command.py` makes the command; `run_kas_in_container.py` runs it. |
+| **Functional core, imperative shell.** Decide in functions that only compute; read, write and start programs in a thin layer around them ([Gary Bernhardt](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell)) | `_image_data.py` reads the `.swu`; the files in `checks/` only judge what it read. `_make_kas_command.py` makes the command; `run_kas_in_container.py` runs it. |
 | **Hide one decision per module.** A decision that may change is known in one place only ([Parnas, 1972](https://cse.sc.edu/~mgv/csce330f24/ParnasCriteria.pdf)) | Only `tools/archive/` knows `build.json`. Only `tools/board/` knows SSH and `nvbootctrl`. |
-| **High cohesion, low coupling.** What belongs together lies together, and the parts know little of each other ([Stevens, Myers and Constantine, 1974](https://dblp.uni-trier.de/rec/journals/ibmsj/StevensMC74.html)) | One folder per step. Values are passed as arguments; there is no global state. |
+| **High cohesion, low coupling.** What belongs together lies together, and the parts know little of each other ([Stevens, Myers and Constantine, 1974](https://dblp.uni-trier.de/rec/journals/ibmsj/StevensMC74.html)) | One folder per step. If a step has several files for one purpose, they get a folder of their own: `step8_report/privacy/`. Values are passed as arguments; there is no global state. |
 | **Not smaller than one job.** Small parts "taken to the extreme" are hard to follow too ([Ousterhout, lecture notes](https://web.stanford.edu/~ouster/cgi-bin/cs190-winter18/lecture.php?topic=modularDesign)). "Place related classes and top-level functions together in a module" ([Google](https://google.github.io/styleguide/pyguide.html#316-naming)) | A part gets its own file if it changes for another reason, if two places use it, or if it hides how to use something outside the program. Otherwise it stays a `_function` in the file that uses it. |
 
 There are three layers. Each one uses only the layers below it.
@@ -454,7 +461,8 @@ There are three layers. Each one uses only the layers below it.
 |---|---|
 | a command | a file in `commands/` with the name of the command, in it a function `<name>_command` under `@define_command(...)`, and the function in `commands/__init__.py` |
 | a Gate 1 check | a function under `@define_check(...)` in the file of its topic in `steps/step3_gate1/checks/`, the function in `CHECKS` in the `__init__.py` there, and a row under [Gate 1](#gate-1) |
-| a check on the board | a file in `board/sloth-target-check/` |
+| a check on the board | the file of its section in `board/sloth-target-check/` |
+| a test | `tests/commands/`, `tests/steps/` or `tests/tools/`, wherever the code lies that it calls. A stand-in goes into `tests/shared/` |
 | a setting | `config/settings.py`, its default in `config/default_settings.py`, and the table under [Settings](#settings) |
 
 [`tests/test_structure.py`](tests/test_structure.py) checks the rules: the
@@ -474,7 +482,9 @@ workflows also need `jq` and the workspace around meta-sloth; without them they 
 skipped.
 
 ```bash
-python3 -m unittest discover -s ~/yocto/meta-sloth/scripts/tests
+cd ~/yocto/meta-sloth/scripts/tests
+python3 -m unittest                    # all of them
+python3 -m unittest commands.test_ci   # one file
 ```
 
 The rules for them:
@@ -507,7 +517,7 @@ update public key), errors in this boot's log, the network, the SSH policy,
 CUDA, TensorRT and the camera path. The exit status is the number of FAILs. It
 is written for busybox `sh`.
 
-[`board/sloth-target-check/`](board/sloth-target-check/) has one file per check.
+[`board/sloth-target-check/`](board/sloth-target-check/) has one file per section.
 They only work together, as one script in the order of their numbers:
 `00-helpers.sh` first, `99-summary.sh` last.
 

@@ -1,9 +1,11 @@
 """What the checks look at: plain values, all read before the first check runs."""
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from sloth_pipeline.tools.swu.read_swu import SwuContent
+from sloth_pipeline.tools.swu.read_swu import SwuContent, read_swu
+from sloth_pipeline.tools.swu.verify_signature import verify_signature
 
 
 @dataclass
@@ -23,7 +25,7 @@ class Expected:
 
 
 @dataclass
-class Image:
+class _Image:
     """What the build made.  load_image_data() fills it."""
     expected: Expected
     package: SwuContent                # the .swu
@@ -47,3 +49,36 @@ class Image:
     def has(self, *names):
         """Is one of these files in the rootfs?"""
         return any(self.package.rootfs.get(name, {}).get("isfile") for name in names)
+
+
+def load_image_data(files, expected, read, exist):
+    """Read one image's .swu, manifest and testdata.json.
+
+    files: {"swu", "manifest", "testdata"} -> Path; read, exist: the rootfs
+    files to look for, see read_files_of_rootfs().  Raises ValueError if it is no .swu.
+    """
+    package = read_swu(files["swu"], expected.image, expected.rootfs_name, read, exist)
+    pubkey = expected.pubkey_file
+    signed = (package.signature is not None and pubkey.is_file()
+              and verify_signature(pubkey, package.description, package.signature))
+    settings, settings_error = _try(lambda: json.loads(files["testdata"].read_text()), {})
+    packages, packages_error = _try(lambda: _package_names(files["manifest"]), set())
+    return _Image(expected, package, files["swu"].stat().st_size, signed,
+                 _content(pubkey), _content(expected.keys_file),
+                 settings, settings_error, packages, packages_error)
+
+
+def _try(read, otherwise):
+    """(what read() returns, "") or (otherwise, the error)"""
+    try:
+        return read(), ""
+    except (OSError, ValueError) as e:
+        return otherwise, str(e)
+
+
+def _package_names(manifest):
+    return {line.split()[0] for line in manifest.read_text().splitlines() if line.strip()}
+
+
+def _content(path):
+    return path.read_bytes() if path.is_file() else None

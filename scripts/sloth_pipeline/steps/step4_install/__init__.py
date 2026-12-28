@@ -1,13 +1,13 @@
 """Step 4: put a build on the board and start it.
 
 There are two ways.  `deploy` does it at once, over SSH; reboot_into_build in tools/board
-then starts it.  `cd` does it like an update in the field.
+then starts it.  `cd` does it like an update in the field: the folder delivery/.
 """
 
-from .deliver_with_hawkbit import deliver_with_hawkbit
-from .delivery_start import connect_to_started_build, wait_for_start
+from .delivery.deliver_with_hawkbit import deliver_with_hawkbit
+from .delivery.start import connect_to_started_build, wait_for_start
+from .delivery.wait_for_ci_build import wait_for_ci_build
 from .find_swu import find_swu
-from .wait_for_ci_build import wait_for_ci_build
 from .write_other_slot import write_other_slot
 
 # The entries, in the order they are used.

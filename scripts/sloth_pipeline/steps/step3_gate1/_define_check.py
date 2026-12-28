@@ -8,8 +8,8 @@ def define_check(title, reads=(), exists=()):
     needs, without the leading "/": reads with their content, exists only to know
     that they are there.
 
-    The function gets an Image and returns (result, detail), or None if there is
-    nothing to say.  It only judges: load_image_data() has read everything before.
+    The function gets what load_image_data() has read, and only judges it.  It returns
+    (result, detail), or None if there is nothing to say.
     """
     def add_properties(function):
         function.title, function.reads, function.exists = title, reads, exists

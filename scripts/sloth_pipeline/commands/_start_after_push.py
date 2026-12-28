@@ -1,9 +1,12 @@
 """What `ci --background` and `cd --background` do: the Git hook calls them after a push."""
 
 from sloth_pipeline.common.stop_with_error import stop_with_error
-from sloth_pipeline.steps.step8_report import print_run_info
 from sloth_pipeline.tools.git.pushed_commit import read_pushed_commit
+from sloth_pipeline.tools.github.repository import make_workflow_page_url
 from sloth_pipeline.tools.process.background_run import find_background_run, start_background_run
+
+# In .github/workflows/ of the workspace: the quick check, CI and CD of a push, in order.
+_WORKFLOW = "pipeline.yml"
 
 
 def start_after_push(cfg, kind, wanted, note, log):
@@ -23,4 +26,12 @@ def start_after_push(cfg, kind, wanted, note, log):
     else:
         headline = f"{run} runs in the background ({note})"
         pid = start_background_run(cfg.ws, arguments, log)
-    print_run_info(cfg.ws, headline, log, pid)
+    _print_run_info(cfg.ws, headline, log, pid)
+
+
+def _print_run_info(ws, headline, log, pid):
+    """Where to see a run in the background, and how to stop it.  headline: which run it is."""
+    print(f"sloth-pipeline: {headline}\n"
+          f"  result:  {make_workflow_page_url(ws, _WORKFLOW)}\n"
+          f"  watch:   tail -f {log}\n"
+          f"  stop:    kill -INT -- -{pid}")

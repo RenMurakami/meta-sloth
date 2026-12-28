@@ -298,7 +298,7 @@ belong in a public tree. Share them directly, not through git.
 The tools are shared and live in [`scripts/`](scripts/); see
 [`scripts/README.md`](scripts/README.md). What runs on the board is in
 [`scripts/board/`](scripts/board/): `sloth-target-check/`, a PASS/FAIL health
-check with one file per check. Its output file is gitignored: it records site
+check with one file per section. Its output file is gitignored: it records site
 details.
 
 ## Status

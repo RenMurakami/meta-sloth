@@ -5,7 +5,7 @@ before; meta-sloth/README.md and the machine and distro configs say why each one
 matters.
 
 To add a check: a function in the file of its topic, and its place in CHECKS.  Then
-a row in the table of scripts/README.md and a test in tests/test_gate1.py.
+a row in the table of scripts/README.md and a test in tests/steps/test_gate1.py.
 """
 
 from . import build_settings, login, rootfs, swu

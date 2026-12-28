@@ -1,7 +1,7 @@
 """Step 3: Gate 1, the checks of the .swu on this PC.
 
-run_gate1 uses, in this order: _run_all_checks (_load_image_data reads the files,
-then the checks in checks/ judge what was read), _format_report.
+run_gate1 calls _run_all_checks: _image_data reads all files first, then the checks in
+checks/ judge what was read.  _check_results makes the report of what they found.
 """
 
 from .run_gate1 import run_gate1
