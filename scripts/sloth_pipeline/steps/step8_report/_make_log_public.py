@@ -11,4 +11,4 @@ def make_log_public(log, values):
     if left:
         return ("This log is not shown, because it still holds private values: "
                 f"{', '.join(left)}.\nRead it on the PC, in the archive.\n")
-    return log.rstrip("\n") + "\n"  # show.sh needs a whole last line
+    return log.rstrip("\n") + "\n"  # the workflow needs a whole last line

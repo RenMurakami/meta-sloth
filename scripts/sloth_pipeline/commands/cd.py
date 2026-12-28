@@ -23,7 +23,7 @@ from sloth_pipeline.steps.step4_install import (
     connect_to_started_build, deliver_with_hawkbit, wait_for_ci_build, wait_for_start)
 from sloth_pipeline.steps.step7_rollback import run_gates_with_rollback
 from sloth_pipeline.steps.step8_report import (
-    make_report, print_background_run_info, record_part, send_result_to_github)
+    make_report, print_run_info, record_part, send_result_to_github)
 from sloth_pipeline.tools.process.start_pipeline_in_background import (
     start_pipeline_in_background)
 
@@ -41,8 +41,8 @@ def cd_command(args):
     if args.background:
         log = ci_dir.with_name("sloth-cd.log")
         pid = start_pipeline_in_background(cfg.ws, ["cd", wanted], log)
-        print_background_run_info(cfg.ws, "cd", wanted,
-                                "it waits until the board is switched off and on", log, pid)
+        print_run_info(cfg.ws, "cd", wanted, "it waits until the board is switched off and on",
+                       log, pid)
         return 0
 
     parts = {}

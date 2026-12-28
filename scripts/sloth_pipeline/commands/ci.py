@@ -4,7 +4,7 @@ COMMIT is a commit or a branch of the workspace repository on GitHub.  It is
 checked out in its own directory ($SLOTH_CI_DIR), with the meta-sloth commit it
 records and every other layer at its pinned commit.  The `sloth-pipeline build`
 of that commit then builds there and puts the result into the usual archive.
-The logs, without private values, go to GitHub Actions (steps/step8_report/).
+The logs, without private values, are shown on GitHub Actions (steps/step8_report/).
 
 The Git hook (hook.py) calls it with --background after a push.
 """
@@ -21,7 +21,7 @@ from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step1_checkout import (
     checkout_files, copy_secrets, find_commit, find_pushed_branch)
 from sloth_pipeline.steps.step2_build import build_checked_out_commit
-from sloth_pipeline.steps.step8_report import print_background_run_info, report_ci_result
+from sloth_pipeline.steps.step8_report import print_run_info, report_ci_result
 from sloth_pipeline.tools.archive.find_newest_build import find_newest_build
 from sloth_pipeline.tools.git.run_git import git
 from sloth_pipeline.tools.process.start_pipeline_in_background import (
@@ -44,7 +44,7 @@ def ci_command(args):
     if args.background:
         log = ci_dir.with_name(ci_dir.name + ".log")
         pid = start_pipeline_in_background(cfg.ws, ["ci", wanted, "--once"], log)
-        print_background_run_info(cfg.ws, "ci", wanted, "usually 6 to 10 minutes", log, pid)
+        print_run_info(cfg.ws, "ci", wanted, "usually 6 to 10 minutes", log, pid)
         return 0
 
     # One CI run at a time, and not next to a build in the workspace: two

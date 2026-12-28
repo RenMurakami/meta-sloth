@@ -4,9 +4,9 @@ Run the tests with:  python3 -m unittest discover -s meta-sloth/scripts/tests
 
 This file and test_case_cd.py hold no tests.  The other shared files each stand in for
 one thing the pipeline works with: fake_swu.py (builds), fake_github.py (the workspace
-and GitHub), fake_hawkbit.py (the update server) and mock_board.py (the board).
-test_case_cd.py puts them together for the tests of cd.  README.md, "Tests", says
-when a name starts with fake_, mock_ or spy_.
+and GitHub, with fake_github_api.py), fake_hawkbit.py (the update server) and
+mock_board.py (the board).  test_case_cd.py puts them together for the tests of cd.
+README.md, "Tests", says when a name starts with fake_, mock_ or spy_.
 """
 
 import contextlib

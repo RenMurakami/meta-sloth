@@ -19,8 +19,8 @@ class TestCdOnBoard(TestCaseCd):
     def result(self):
         """What GitHub shows: the state, and {part: passed}."""
         names = ("delivery", "start", "gate2", "gate4", "rollback")
-        found = {name: self.sent(f"{name}.status", "cd-log") for name in names}
-        return (self.sent("state", "cd-log").strip(),
+        found = {name: self.sent(f"{name}.status", "cd") for name in names}
+        return (self.sent("state", "cd").strip(),
                 {name: status == "0\n" for name, status in found.items() if status})
 
     def build_status(self):
@@ -32,10 +32,9 @@ class TestCdOnBoard(TestCaseCd):
         self.assertEqual(self.calls, ["check", "reboot", "check"])
         self.assertEqual(self.result(), ("success", {"delivery": True, "start": True,
                                                      "gate2": True, "gate4": True}))
-        self.assertEqual(self.sent("title", "cd-log"), "build-1: PASS\n")
-        self.assertEqual(self.sent("commit", "cd-log").strip(), self.head(self.ws))
-        self.assertIn("swupdate runs", self.sent("gate4.txt", "cd-log"))
-        self.assertIn("branches: [cd-log]", self.sent(".github/workflows/cd-log.yml", "cd-log"))
+        self.assertEqual(self.sent("title", "cd"), "build-1: PASS\n")
+        self.assertEqual(self.sent("commit", "cd").strip(), self.head(self.ws))
+        self.assertIn("swupdate runs", self.sent("gate4.txt", "cd"))
         self.assertEqual(self.sent("state"), "success\n")  # that of CI stays
         self.assertEqual(self.build_status(), "verified")
 
@@ -56,7 +55,7 @@ class TestCdOnBoard(TestCaseCd):
             self.assertEqual(self.cd(), 0, self.text)
         self.assertEqual(self.calls, [])
         self.assertEqual(self.result(), ("pending", {"delivery": True}))
-        self.assertEqual(self.sent("title", "cd-log"),
+        self.assertEqual(self.sent("title", "cd"),
                          "build-1: delivered, waiting for the board\n")
         self.assertIn("To go on later:  sloth-pipeline cd dev", self.text)
         self.fake_hawkbit.board = [("finished", "")]
@@ -78,7 +77,7 @@ class TestCdOnBoard(TestCaseCd):
         self.assertEqual(self.build_status(), "rejected")
         # The log of the board can hold private values, so it stays on this PC.
         self.assertEqual((self.tmp / "archive" / NEW / "board-log-prod.txt").read_text(), FAKE_LOG)
-        self.assertNotIn(FAKE_LOG.strip(), self.sent("rollback.txt", "cd-log"))
+        self.assertNotIn(FAKE_LOG.strip(), self.sent("rollback.txt", "cd"))
         self.assertEqual(self.cd(), 1)  # a rejected build is not delivered again
         self.assertEqual(self.calls, [])
 
@@ -94,14 +93,14 @@ class TestCdOnBoard(TestCaseCd):
         self.assertEqual(self.cd(), 1)
         self.assertEqual(self.calls, [])
         self.assertEqual(self.result(), ("failure", {"delivery": True, "start": False}))
-        self.assertIn("went back to the old build by itself", self.sent("start.txt", "cd-log"))
+        self.assertIn("went back to the old build by itself", self.sent("start.txt", "cd"))
         self.assertEqual(self.build_status(), "rejected")
 
     def test_board_could_not_install_it(self):
         """For example a connection that broke: the build is not to blame, so cd can try again."""
         self.fake_hawkbit.board = [("error", "Image invalid or corrupted")]
         self.assertEqual(self.cd(), 1)
-        self.assertIn("Image invalid", self.sent("start.txt", "cd-log"))
+        self.assertIn("Image invalid", self.sent("start.txt", "cd"))
         self.assertEqual(self.build_status(), "checked")
         self.fake_hawkbit.board = [("running", ""), ("finished", "")]
         self.assertEqual(self.cd(), 0, self.text)
@@ -111,7 +110,7 @@ class TestCdOnBoard(TestCaseCd):
         self.mock_sleep.side_effect = lambda _: self.fake_hawkbit.assign(99, [])
         self.assertEqual(self.cd(), 1)
         self.assertEqual(self.calls, [])
-        self.assertIn("another build was assigned", self.sent("start.txt", "cd-log"))
+        self.assertIn("another build was assigned", self.sent("start.txt", "cd"))
         self.assertEqual(self.build_status(), "checked")
 
     def test_newer_build_takes_over_just_after_the_start(self):
@@ -139,7 +138,7 @@ class TestCdOnBoard(TestCaseCd):
         """Somebody went back by hand: that build is not checked and not rolled back."""
         self.assertEqual(self.cd(states=[fake_state(OLD, 3)]), 1)
         self.assertEqual(self.calls, [])
-        self.assertIn(f"the board runs {OLD}", self.sent("start.txt", "cd-log"))
+        self.assertIn(f"the board runs {OLD}", self.sent("start.txt", "cd"))
 
     def test_the_board_sends_the_note_that_is_expected(self):
         script = test_support.SCRIPTS.parent / "recipes-core/sloth-ota/files/sloth-hawkbit"

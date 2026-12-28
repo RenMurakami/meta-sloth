@@ -2,7 +2,6 @@
 
 import json
 import os
-import subprocess
 import unittest
 from unittest import mock
 
@@ -61,14 +60,14 @@ class TestCi(TestCaseGithub):
         status, out = run_cli("ci")
         self.assertEqual(status, 0, out)
         self.assertIn("the build ran", out)
-        self.assertIn("result on GitHub", out)
+        self.assertIn("result on GitHub: https://github.com/o/ws/actions/runs/1\n", out)
         self.assertEqual(self.sent("commit").strip(), self.head(self.ws))
         self.assertEqual(self.sent("state"), "success\n")
         self.assertEqual(self.sent("build.txt"), "built at <ip>\n::error::only text\n")
         self.assertIn("prod: pass", self.sent("gate1-prod.txt"))
-        self.assertIn("branches: [ci-log]", self.sent(".github/workflows/ci-log.yml"))
+        self.assertEqual(self.sent_titles(), ["build-1: PASS"])
 
-    def test_failed_result_replaces_the_one_before(self):
+    def test_failed_result(self):
         run_cli("ci")
         self.write_pipeline(self.ws / "meta-sloth", 1)
         git(self.ws, "commit", "-q", "-am", "two")
@@ -78,9 +77,7 @@ class TestCi(TestCaseGithub):
         self.assertEqual(self.sent("state"), "failure\n")
         self.assertEqual([self.sent(f"{part}.status") for part in
                           ("build", "gate1-prod", "gate1-dev")], ["0\n", "0\n", "1\n"])
-        count = subprocess.run(["git", "-C", f"{self.tmp}/ws.git", "rev-list", "--count",
-                                "ci-log"], capture_output=True, text=True).stdout
-        self.assertEqual(count.strip(), "1")
+        self.assertEqual(self.sent_titles(), ["build-1: PASS", "build-2: FAIL"])
 
     def test_build_that_did_not_start(self):
         self.write_pipeline(self.ws / "meta-sloth", 2)

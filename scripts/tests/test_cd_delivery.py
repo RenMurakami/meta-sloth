@@ -8,10 +8,13 @@ import unittest
 from unittest import mock
 
 from fake_github import git
+from fake_hawkbit import FAKE_LOGIN
 from test_case_cd import TestCaseCd
 from test_support import run_cli
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.config.settings import Settings
+from sloth_pipeline.tools.hawkbit.call_hawkbit import HawkbitUnreachable, call_hawkbit
+from sloth_pipeline.tools.hawkbit.read_hawkbit_login import HawkbitServer
 
 
 class TestCdDelivery(TestCaseCd):
@@ -25,8 +28,8 @@ class TestCdDelivery(TestCaseCd):
         reasons = [line for line in self.text.splitlines()
                    if line.startswith("sloth-pipeline: ") and message in line]
         self.assertEqual(len(reasons), 1, self.text)
-        self.assertEqual(self.sent("state", "cd-log"), "failure\n")
-        self.assertIn(message, self.sent("delivery.txt", "cd-log"))
+        self.assertEqual(self.sent("state", "cd"), "failure\n")
+        self.assertIn(message, self.sent("delivery.txt", "cd"))
         self.assertEqual((self.fake_hawkbit.assigned, self.calls), ([], []))
         return self.text
 
@@ -81,6 +84,12 @@ class TestCdDelivery(TestCaseCd):
         self.assertEqual(len(self.fake_hawkbit.problems), 6)
         self.assertEqual(self.mock_sleep.call_count, 2)
 
+    def test_error_without_a_text(self):
+        server = HawkbitServer(self.fake_hawkbit.url, *FAKE_LOGIN)
+        with mock.patch("http.client.HTTPConnection.request", side_effect=ConnectionResetError()), \
+             self.assertRaisesRegex(HawkbitUnreachable, "does not answer: ConnectionResetError"):
+            call_hawkbit(server, "GET", "targets/sloth-01")
+
     def test_wrong_login(self):
         self.fake_login.write_text("HAWKBIT_USER=sloth\nHAWKBIT_PASSWORD=wrong-one\n")
         self.assertNotIn("wrong-one", self.assert_fails("hawkBit does not accept the login"))
@@ -113,7 +122,7 @@ class TestCdDelivery(TestCaseCd):
         git(self.ws, "commit", "-q", "-m", "merge")
         git(self.ws, "push", "-q", "-u", "origin", "main")
         self.assertEqual(self.cd("main"), 0, self.text)
-        self.assertEqual(self.sent("commit", "cd-log").strip(), self.head(self.ws))
+        self.assertEqual(self.sent("commit", "cd").strip(), self.head(self.ws))
         (self.ws / "new").write_text("new")
         git(self.ws, "add", "new")
         git(self.ws, "commit", "-q", "-m", "other files")

@@ -11,7 +11,7 @@ from unittest import mock
 from fake_github import TestCaseGithub, git
 from fake_hawkbit import FAKE_LOGIN, FakeHawkbit
 from test_support import run_cli
-from sloth_pipeline.steps.step8_report import print_background_run_info
+from sloth_pipeline.steps.step8_report import print_run_info
 
 
 class TestHook(TestCaseGithub):
@@ -67,13 +67,14 @@ class TestHook(TestCaseGithub):
         self.assertIn("Delivery: sloth-image build-1 to sloth-01", log)
         self.assertNotIn("the run before", log)
         self.assertEqual(len(fake_hawkbit.assigned), 1)
-        self.assertEqual(self.sent("commit", "cd-log").strip(), self.head(self.ws))
+        self.assertEqual(self.sent("commit", "cd").strip(), self.head(self.ws))
 
     def test_says_how_to_follow_a_run(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            print_background_run_info(self.ws, "cd", "main", "an hour", "/x/sloth-cd.log", 4711)
+            print_run_info(self.ws, "cd", "main", "an hour", "/x/sloth-cd.log", 4711)
         self.assertEqual([line.split(maxsplit=1)[1] for line in out.getvalue().splitlines()],
-                         ["CD of main runs in the background (an hour)", "branch cd-log",
+                         ["CD of main runs in the background (an hour)",
+                          "https://github.com/o/ws/actions/workflows/show-cd-result.yml",
                           "tail -f /x/sloth-cd.log", "kill -INT -- -4711"])
 
     def test_what_does_not_start_ci(self):

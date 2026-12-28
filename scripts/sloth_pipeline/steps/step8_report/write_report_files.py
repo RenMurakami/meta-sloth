@@ -1,12 +1,7 @@
-"""The files that are sent: the logs, the page and the workflow that shows them."""
-
-import shutil
-from pathlib import Path
+"""The files that are sent: the logs, and the page above them."""
 
 from sloth_pipeline.steps.step8_report._format_summary import format_summary
 from sloth_pipeline.steps.step8_report._make_log_public import make_log_public
-
-_WORKFLOWS = Path(__file__).parent / "workflows"
 
 
 def write_report_files(dest, report, values):
@@ -19,7 +14,3 @@ def write_report_files(dest, report, values):
     (dest / "commit").write_text(report.commit + "\n")
     (dest / "state").write_text(report.state + "\n")
     (dest / "title").write_text(report.title + "\n")
-    shutil.copy(_WORKFLOWS / "show.sh", dest)
-    workflows = dest / ".github" / "workflows"
-    workflows.mkdir(parents=True)
-    shutil.copy(_WORKFLOWS / f"{report.branch}.yml", workflows)

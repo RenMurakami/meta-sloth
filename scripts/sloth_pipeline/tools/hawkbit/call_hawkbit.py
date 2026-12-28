@@ -32,7 +32,7 @@ def send_to_hawkbit(server, method, path, body, headers, timeout=60):
         response = connection.getresponse()
         text = response.read().decode(errors="replace")
     except (OSError, http.client.HTTPException) as e:
-        raise HawkbitUnreachable(f"hawkBit does not answer: {e or type(e).__name__}") from None
+        raise HawkbitUnreachable(f"hawkBit does not answer: {str(e) or type(e).__name__}") from None
     finally:
         connection.close()
     if response.status >= 500:

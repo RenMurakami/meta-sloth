@@ -3,26 +3,23 @@
 import json
 import unittest
 
-from fake_github import TestCaseGithub, git
+from fake_github import TestCaseGithub
 from test_support import run_cli
 
 
 class TestReport(TestCaseGithub):
     def test_github_refuses_the_result(self):
-        hook = self.tmp / "ws.git/hooks/pre-receive"
-        hook.parent.mkdir(exist_ok=True)
-        hook.write_text("#!/bin/sh\nexit 1\n")
-        hook.chmod(0o755)
+        self.fake_api.problem = 404
         status, out = run_cli("ci")
         self.assertEqual(status, 0)  # the build is still good
         self.assertIn("Send it later:  sloth-pipeline report build-1", out)
-        hook.unlink()
+        self.fake_api.problem = None
         self.assertEqual(run_cli("report", "build-1")[0], 0)
         self.assertEqual(self.sent("title"), "build-1: PASS\n")
 
     def test_report_preview(self):
         run_cli("ci")
-        git(self.tmp / "ws.git", "branch", "-D", "ci-log")
+        self.fake_api.runs.clear()
         status, out = run_cli("report", "build-1", "--preview", f"{self.tmp}/preview")
         self.assertEqual(status, 0, out)
         self.assertIn("<ip>", (self.tmp / "preview/build.txt").read_text())

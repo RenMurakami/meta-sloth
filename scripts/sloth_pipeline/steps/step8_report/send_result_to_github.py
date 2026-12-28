@@ -3,23 +3,25 @@
 import tempfile
 from pathlib import Path
 
+from sloth_pipeline.steps.step8_report._pack_report_files import pack_report_files
 from sloth_pipeline.steps.step8_report.find_private_values import find_private_values
+from sloth_pipeline.steps.step8_report.make_report import WORKFLOWS
 from sloth_pipeline.steps.step8_report.write_report_files import write_report_files
-from sloth_pipeline.tools.git.run_git import git
-from sloth_pipeline.tools.github.make_actions_page_url import make_actions_page_url
-from sloth_pipeline.tools.github.push_files_as_branch import push_files_as_branch
+from sloth_pipeline.tools.github.start_workflow import GithubError, start_workflow
 
 
 def send_result_to_github(cfg, report):
-    """Push the report; its workflow then shows it.  Say where, or that it failed.
+    """Start the workflow that shows the report.  Say where, or why that failed.
 
     True if it was sent.
     """
-    url = git(cfg.ws, "remote", "get-url", "origin")
     with tempfile.TemporaryDirectory() as tmp:
         write_report_files(Path(tmp), report, find_private_values(cfg))
-        sent = push_files_as_branch(tmp, url, report.branch, report.title)
-    page = make_actions_page_url(url, report.branch)
-    print(f"sloth-pipeline: result on GitHub: {page}" if sent else
-          "sloth-pipeline: the result was not sent to GitHub (see the message of git above)")
-    return sent
+        inputs = {"title": report.title, "report": pack_report_files(Path(tmp))}
+    try:
+        page = start_workflow(cfg.github_api, cfg.ws, WORKFLOWS[report.kind], inputs)
+    except GithubError as e:
+        print(f"sloth-pipeline: the result was not sent to GitHub.  {e}")
+        return False
+    print(f"sloth-pipeline: result on GitHub: {page}")
+    return True

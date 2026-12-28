@@ -1,13 +1,17 @@
-"""A workspace with meta-sloth, and "GitHub": two bare repositories in a local directory."""
+"""A workspace with meta-sloth, and "GitHub": two bare repositories and a small API."""
 
+import base64
+import io
 import os
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import test_support  # noqa: F401 - makes sloth_pipeline importable
+from fake_github_api import FAKE_PASSWORD, FakeGithubApi
 
 SECRETS = ("sloth-authorized_keys", "sloth-root-password.hash",
            "sloth-swupdate.key", "sloth-swupdate.pub")
@@ -59,10 +63,16 @@ class TestCaseGithub(unittest.TestCase):
         (self.tmp / "archive").mkdir()
         (self.tmp / ".gitconfig").write_text(
             "[protocol \"file\"]\nallow = always\n[init]\ndefaultBranch = main\n"
-            "[user]\nname = t\nemail = t@example.invalid\n")
+            "[user]\nname = t\nemail = t@example.invalid\n"
+            f"[url \"{self.tmp}/\"]\ninsteadOf = https://github.com/o/\n"
+            f"[credential]\nhelper = store --file={self.tmp}/passwords\n")
+        (self.tmp / "passwords").write_text(f"https://t:{FAKE_PASSWORD}@github.com\n")
+        self.fake_api = FakeGithubApi()
+        self.addCleanup(self.fake_api.stop)
         env = {"SLOTH_WORKSPACE": str(self.ws), "SLOTH_ARCHIVE": str(self.tmp / "archive"),
                "SLOTH_CI_DIR": str(self.ci), "SLOTH_MACHINE": "other", "HOME": str(self.tmp),
-               "GIT_CONFIG_GLOBAL": str(self.tmp / ".gitconfig")}
+               "GIT_CONFIG_GLOBAL": str(self.tmp / ".gitconfig"),
+               "SLOTH_GITHUB_API": self.fake_api.url}
         patch = mock.patch.dict(os.environ, env)
         patch.start()
         self.addCleanup(patch.stop)
@@ -73,7 +83,7 @@ class TestCaseGithub(unittest.TestCase):
                        check=True, capture_output=True)
         self.write_pipeline(self.tmp / "layer", 0)
         git(self.tmp / "layer", "push", "-q", "origin", "HEAD:main")
-        subprocess.run(["git", "clone", "-q", f"{self.tmp}/ws.git", str(self.ws)],
+        subprocess.run(["git", "clone", "-q", "https://github.com/o/ws.git", str(self.ws)],
                        check=True, capture_output=True)
         git(self.ws, "checkout", "-q", "-b", "dev")
         git(self.ws, "submodule", "add", "-q", f"{self.tmp}/layer.git", "meta-sloth")
@@ -93,11 +103,17 @@ class TestCaseGithub(unittest.TestCase):
         return subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"],
                               capture_output=True, text=True).stdout.strip()
 
-    def sent(self, name, branch="ci-log"):
-        """A file of the result on "GitHub", or None."""
-        r = subprocess.run(["git", "-C", f"{self.tmp}/ws.git", "show", f"{branch}:{name}"],
-                           capture_output=True, text=True)
-        return None if r.returncode else r.stdout
+    def sent(self, name, kind="ci"):
+        """A file of the newest result on "GitHub", or None."""
+        reports = [inputs["report"] for workflow, inputs in self.fake_api.runs
+                   if workflow == f"show-{kind}-result.yml"]
+        if not reports:
+            return None
+        with tarfile.open(fileobj=io.BytesIO(base64.b64decode(reports[-1]))) as tar:
+            return tar.extractfile(name).read().decode() if name in tar.getnames() else None
+
+    def sent_titles(self):
+        return [inputs["title"] for _, inputs in self.fake_api.runs]
 
     def commit(self):
         git(self.ws, "commit", "-q", "--allow-empty", "-m", "next")

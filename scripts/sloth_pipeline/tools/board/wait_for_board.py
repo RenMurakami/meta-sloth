@@ -12,17 +12,17 @@ from sloth_pipeline.tools.board.ssh import BoardUnreachable
 _BOOT_TIMEOUT = 15 * 60
 
 
-def wait_for_connection(board, timeout, poll=5):
+def wait_for_connection(board, timeout):
     """Wait until the board can be reached again; return its state.  None: timeout."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         with contextlib.suppress(BoardUnreachable):
             return read_board_state(board, must_reach=False)
-        time.sleep(poll)
+        time.sleep(5)
     return None
 
 
-def wait_for_healthy_boot(board, old_boot_id, poll=10):
+def wait_for_healthy_boot(board, old_boot_id):
     """Wait for a new boot that has passed the health gate; return its state.
 
     A build that fails the gate reboots by itself until UEFI goes back to the
@@ -44,7 +44,7 @@ def wait_for_healthy_boot(board, old_boot_id, poll=10):
         if message != last:
             print(f"  {message}")
             last = message
-        time.sleep(poll)
+        time.sleep(10)
     return None
 
 

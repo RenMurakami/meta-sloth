@@ -39,6 +39,7 @@ class Settings:
             "SLOTH_HAWKBIT_LOGIN", default_settings.HAWKBIT_LOGIN)).expanduser()
         self.hawkbit_target = os.environ.get(
             "SLOTH_HAWKBIT_TARGET", default_settings.HAWKBIT_TARGET)
+        self.github_api = os.environ.get("SLOTH_GITHUB_API", default_settings.GITHUB_API)
 
     def _path(self, name, default):
         """The path setting called name."""

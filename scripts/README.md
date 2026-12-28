@@ -6,7 +6,6 @@ Tools that work with Sloth builds and boards. None of them is part of an image.
 |---|---|---|
 | [`sloth-pipeline`](#sloth-pipeline) | the build host (WSL or Linux) | Builds the OTA packages, checks them (Gate 1), archives every build, installs a build on the board and checks it there (Gate 2). |
 | [`board/sloth-target-check/`](#sloth-target-check) | the board | PASS/FAIL health check of a running board. |
-| [`board/sloth-net-debug.sh`](#sloth-net-debugsh) | the board | Network report from the D8 bring-up. |
 
 ```
 scripts/
@@ -29,8 +28,7 @@ scripts/
 │   ├── config/             settings from the environment
 │   └── common/             small helpers
 ├── board/                  scripts that run on the board
-│   ├── sloth-target-check/     one file per check, run in the order of their numbers
-│   └── sloth-net-debug.sh
+│   └── sloth-target-check/     one file per check, run in the order of their numbers
 └── tests/                  unit tests for sloth_pipeline
 ```
 
@@ -148,6 +146,7 @@ All settings are environment variables. Only `SLOTH_ARCHIVE` is required, and
 | `SLOTH_HAWKBIT_URL` | `http://localhost:8080` | The hawkBit server, for `cd`. |
 | `SLOTH_HAWKBIT_LOGIN` | `~/sloth-ota/.env` | A file with the lines `HAWKBIT_USER=...` and `HAWKBIT_PASSWORD=...`. The password is never printed. |
 | `SLOTH_HAWKBIT_TARGET` | `sloth-01` | The name of the board in hawkBit. |
+| `SLOTH_GITHUB_API` | `https://api.github.com` | The API of GitHub. Only the tests use another one. |
 | `SLOTH_SSH_AUTHORIZED_KEYS` | `sloth-authorized_keys` | The root public key file, inside the workspace. |
 | `SLOTH_ROOT_PASSWORD_HASH_FILE` | `sloth-root-password.hash` | The root password hash file, inside the workspace. |
 | `SLOTH_SWUPDATE_KEY` | `sloth-swupdate.key` | The private key that signs the `.swu` files, inside the workspace. |
@@ -171,9 +170,9 @@ With a branch or commit (`ci dev`) it builds what GitHub has.
    are not on GitHub.
 3. It runs `sloth-pipeline build` of that commit. The build goes into the same
    archive as your own builds.
-4. It sends the result to GitHub: the build log and the Gate 1 reports. They
-   appear on the **Actions** page as a run of the workflow `ci`, one step per
-   part. The commit that was built gets a check mark or a cross.
+4. It shows the result on GitHub: the build log and the Gate 1 reports. They
+   appear on the **Actions** page as a run of the workflow `show ci result`, one
+   step per part. The commit that was built gets a check mark or a cross.
 
 Only one build runs at a time; a second one waits. The directory needs about
 45 GB. You can delete it when no CI run is active; the next run makes it again.
@@ -184,9 +183,17 @@ such a value after that, a note is sent in its place. The logs in the archive
 stay complete. GitHub cannot run the build itself: a build needs about 140 GB
 of disk, and its machines have 14 GB.
 
-The result travels as a commit on the branch `ci-log`. Each result replaces the
-one before, so the branch never grows; the Actions page keeps the older runs for
-90 days. Do not merge that branch.
+The workflow is `.github/workflows/show-ci-result.yml` of the workspace. The PC
+starts it through the API of GitHub (`workflow_dispatch`) and sends the files of
+the report as its input. GitHub only starts it if it is on `main`. The input can
+hold 65,535 characters. A normal report needs about 6,000; the log of a build
+that starts from nothing loses its first part. If a result was not sent, the
+build itself is still good: `report <ID>` sends the result again.
+
+The API needs a login. The pipeline uses the one of `git push` over HTTPS: it gets
+the token from `git credential` and never prints it. The token must be allowed to
+start workflows. A classic one needs the scope `repo`, a fine-grained one the
+permission **Actions: Read and write**.
 
 ### CD
 
@@ -208,9 +215,9 @@ bench, over SSH.
    on the old one already.
 3. **Gate 2 and Gate 4,** over SSH, as in [Deploy](#deploy). Gate 4 reboots the
    board. If one fails, `cd` saves the board's log and goes back to the old build.
-4. **Report.** The run of the workflow `cd` is on the **Actions** page, one step per
-   part, and the yellow dot becomes a check mark or a cross. The board's log stays
-   in the archive on this PC.
+4. **Report.** The run of the workflow `show cd result` is on the **Actions** page,
+   one step per part, and the yellow dot becomes a check mark or a cross. The
+   board's log stays in the archive on this PC.
 
 If the board is not switched on within the hour, the yellow dot stays. Run `cd`
 again later: what is done already is left out, but the gates always run. Ctrl-C
@@ -229,7 +236,8 @@ modules there from time to time.
 
 `cd` and its checks run from your workspace, not from the commit that is delivered.
 
-The result travels on the branch `cd-log`, as that of CI does on `ci-log`.
+The workflow is `.github/workflows/show-cd-result.yml` of the workspace. It gets
+the result in the same way as that of [CI](#ci).
 
 ### CI and CD after a push
 
@@ -440,9 +448,11 @@ start with the right word.
 ### Tests
 
 The tests run Gate 1 on small fake `.swu` files, `build` with a fake container,
-CI with a local directory in place of GitHub, CD with a small fake hawkBit, and
-the commands for the board on a mock board. They need no build, board or
-container, only Python, Git and the `openssl` command.
+CI with a local directory and a small fake API in place of GitHub, CD with a small
+fake hawkBit, and the commands for the board on a mock board. They need no build,
+board or container, only Python, Git and the `openssl` command. The tests of the
+workflows also need `jq` and the workspace around meta-sloth; without them they are
+skipped.
 
 ```bash
 python3 -m unittest discover -s ~/yocto/meta-sloth/scripts/tests
@@ -495,10 +505,5 @@ cat ~/yocto/meta-sloth/scripts/board/sloth-target-check/*.sh | ssh root@<board-i
 ssh root@<board-ip> sh /tmp/sloth-target-check.sh | tee sloth-target-check.txt
 ```
 
-## sloth-net-debug.sh
-
-The network report generator from the D8 bring-up. Run it on the board:
-`sh sloth-net-debug.sh`. It writes `/tmp/sloth-net-debug.txt`.
-
-The output files of both board scripts are gitignored, because they record
-site details: addresses, host names and SSIDs.
+The output file is gitignored, because it records site details: addresses, host
+names and SSIDs.

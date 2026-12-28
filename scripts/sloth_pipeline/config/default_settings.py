@@ -11,6 +11,7 @@ DOCKER_IMAGE = "yocto-jetson:wrynose"
 HAWKBIT_URL = "http://localhost:8080"
 HAWKBIT_LOGIN = "~/sloth-ota/.env"
 HAWKBIT_TARGET = "sloth-01"
+GITHUB_API = "https://api.github.com"
 
 # CI clones the layers itself, so nothing comes from the workspace of the user.
 CI_KAS_CONFIG = "meta-sloth/kas/sloth-orin-nano-fetch.yml:meta-sloth/kas/machine-nvme.yml"

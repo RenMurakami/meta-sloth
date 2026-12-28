@@ -1,1 +1,1 @@
-"""GitHub: showing something on its Actions page."""
+"""GitHub: the repository of the workspace, and its workflows."""
