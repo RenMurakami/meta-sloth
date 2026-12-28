@@ -15,6 +15,7 @@ through everything in order: the quick check on GitHub, CI on this PC, the deliv
 
 from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.commands._run_ci import run_ci
+from sloth_pipeline.commands._start_after_push import start_after_push
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.common.command_arguments import add_commit_arguments
 from sloth_pipeline.config.settings import Settings
@@ -23,9 +24,7 @@ from sloth_pipeline.steps.step4_install import (
     connect_to_started_build, deliver_with_hawkbit, wait_for_ci_build, wait_for_start)
 from sloth_pipeline.steps.step7_rollback import run_gates_with_rollback
 from sloth_pipeline.steps.step8_report import (
-    make_report, print_run_info, record_part, send_result_to_github)
-from sloth_pipeline.tools.process.start_pipeline_in_background import (
-    start_pipeline_in_background)
+    make_report, record_part, send_result_to_github)
 
 
 def _add_cd_arguments(parser):
@@ -38,18 +37,19 @@ def _add_cd_arguments(parser):
                 arguments=_add_cd_arguments)
 def cd_command(args):
     cfg = Settings()
-    address, ci_dir = cfg.need_board(), cfg.need_ci_dir()
+    cfg.need_board()  # stops at once if it is not set
+    ci_dir = cfg.need_ci_dir()
     wanted = args.commit or find_pushed_branch(cfg.ws)
     if args.background:
         log = ci_dir.with_name("sloth-cd.log")
-        pid = start_pipeline_in_background(cfg.ws, ["cd", wanted, "--after-push"], log)
-        print_run_info(cfg.ws, "cd", wanted, "CI first; later it waits until the board is "
-                       "switched off and on", log, pid)
+        start_after_push(cfg, "cd", wanted, "CI first; later it waits until the board is "
+                         "switched off and on", log)
         return 0
 
+    parts = {}
     if args.after_push:
-        commit, status = run_ci(cfg, wanted, args.log, after_push=True)
-        if status:
+        commit, build, status = run_ci(cfg, wanted, args.log, pushed=args.after_push)
+        if status or not build:
             print("\nsloth-pipeline: nothing is delivered")
             return status
         print()
@@ -58,17 +58,15 @@ def cd_command(args):
         with allow_only_one_run(cfg.ci_lock,
                                 "sloth-pipeline: waiting for the CI run to finish ..."):
             commit = find_commit(cfg.ws, ci_dir, wanted)
-    return _deliver_build(cfg, address, wanted, commit)
+        build = record_part(parts, "delivery", wait_for_ci_build, cfg, commit)
+        if not build:
+            return _send_report(cfg, f"workspace {commit[:7]}", commit, parts)
+    return _deliver_build(cfg, wanted, commit, build["id"], parts)
 
 
-def _deliver_build(cfg, address, wanted, commit):
-    """Bring the build of a commit onto the board.  Return the exit status of cd."""
-    parts = {}
-    build = record_part(parts, "delivery", wait_for_ci_build, cfg, commit)
-    name = build["id"] if build else f"workspace {commit[:7]}"
-
-    if not build:
-        return _send_report(cfg, name, commit, parts)
+def _deliver_build(cfg, wanted, commit, name, parts):
+    """Bring the build called name onto the board.  Return the exit status of cd."""
+    address = cfg.need_board()
     # Nobody else changes the board while it is checked.  During the wait for the
     # power-on the lock is free, so that a newer build can take over.
     busy = "sloth-pipeline: waiting for another cd to finish ..."

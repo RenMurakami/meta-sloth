@@ -113,7 +113,7 @@ $S rollback                         # go back to the build in the other slot
 | Command | What it does |
 |---|---|
 | `build [--image both\|prod\|dev] [--tegraflash]` | Build, Gate 1, archive. `--image` defaults to `both`. `--tegraflash` also archives the tegraflash bundle (about 2.5 GB per image). |
-| `ci [commit] [--once] [--background]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there, then show the result on GitHub Actions. Default: the current branch, which must be pushed. `--once` skips a commit that CI has built already. `--background` is for the [hook](#ci-and-cd-after-a-push): it returns at once, waits for the quick check on GitHub and implies `--once`. See [CI](#ci). |
+| `ci [commit] [--background]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there, then show the result on GitHub Actions. Default: the current branch, which must be pushed. `--background` is for the [hook](#ci-and-cd-after-a-push): it returns at once, and the run waits for the quick check on GitHub first. See [CI](#ci). |
 | `cd [commit] [--background]` | Give the build that passed `ci` to the board through hawkBit, wait until the board has started it, and run Gates 2 and 4. It builds nothing. Default: the current branch, which must be pushed. `--background` is for the [hook](#ci-and-cd-after-a-push): it returns at once, waits for the quick check on GitHub and runs `ci` first. See [CD](#cd). |
 | `hook [branch ...] [--cd branch ...] [--remove]` | Start `ci`, or `ci` and `cd` for the branches after `--cd`, by itself after a push of these workspace branches. Without a branch it shows the present setting. See [CI and CD after a push](#ci-and-cd-after-a-push). |
 | `report <ID> [--preview DIR]` | Send the result of an archived build to GitHub Actions again. With `--preview` it sends nothing and writes the files into `DIR`. |
@@ -267,10 +267,14 @@ The push itself does not wait for them, and a failure does not undo it.
   until the run ends.
 - Push meta-sloth before the workspace. Otherwise CI cannot get the commit, and
   shows that as a failure on GitHub.
-- Pushes of `dev` during a CI run wait for their turn. Then only the newest commit
-  is built.
-- A push of `main` builds again, also if `dev` has built the same files. The board
-  gets the build of `main`.
+- Only what is at work at that moment counts, never a build from the past:
+
+  | What is pushed | What happens |
+  |---|---|
+  | a new commit | It waits until the build before it has ended. Of several that wait, only the newest is built |
+  | the same commit again, while its run is still at work (also while `cd` waits for the board) | Nothing new is started. The push says so |
+  | `main`, while CI builds the same files for `dev` (or the other way round) | It waits for that build and takes its result. If the build is good, `main` goes on with CD |
+  | a commit whose run has ended | Everything starts again, with a new build. A `git push` that says `Everything up-to-date` does this too |
 - After a push of `main`, look into the log: it says when the board has the
   build and can be switched off and on. Without that, job 3 ends with a cross after
   90 minutes. Run `cd main` later, and then **Re-run failed jobs** on GitHub.

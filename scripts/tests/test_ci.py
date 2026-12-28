@@ -90,6 +90,14 @@ class TestCi(TestCaseGithub):
         self.assertIsNone(self.sent("gate1-prod.txt"))
         self.assertIn("kas file not found", self.sent("summary.md"))
 
+    def test_stopped_build_does_not_get_the_result_before(self):
+        run_cli("ci")
+        with mock.patch("sloth_pipeline.commands._run_ci.run_build_of_commit",
+                        return_value=(1, "no container\n")):
+            self.assertEqual(run_cli("ci")[0], 1)
+        self.assertEqual(self.sent("state"), "failure\n")
+        self.assertEqual(self.sent("build.txt"), "no container\n")
+
     def test_not_on_github(self):
         git(self.ws, "commit", "-q", "--allow-empty", "-m", "not pushed")
         status, out = run_cli("ci", self.head(self.ws))
@@ -107,40 +115,12 @@ class TestCi(TestCaseGithub):
         self.assertEqual(self.sent("state"), "failure\n")
         self.assertIn("Is the meta-sloth commit it records pushed?", self.sent("summary.md"))
 
-    def test_once(self):
-        self.assertIn("the build ran", run_cli("ci", "--once")[1])
-        status, out = run_cli("ci", "--once")
-        self.assertEqual(status, 0)
-        self.assertIn("has built", out)
-        self.assertNotIn("the build ran", out)
-        self.assertIn("the build ran", run_cli("ci")[1])
-
-    def test_after_push_the_quick_check_comes_first(self):
-        self.fake_api.checks = [None]
-
-        def mock_pause(_):
-            self.assertFalse((self.tmp / "archive/call.json").exists())  # nothing built yet
-            self.fake_api.checks = ["success"]
-
-        with mock.patch("time.sleep", mock_pause):
-            status, out = run_cli("ci", "dev", "--once", "--after-push")
-        self.assertEqual(status, 0, out)
-        self.assertLess(out.index("Quick check"), out.index("the build ran"))
-        self.assertEqual(self.sent_titles(), ["build-1: PASS"])
-
-    def test_after_push_with_a_failed_check(self):
-        self.fake_api.checks = ["failure"]
-        self.assertEqual(run_cli("ci", "dev", "--once", "--after-push")[0], 1)
-        self.assertFalse((self.tmp / "archive/call.json").exists())
-        self.assertEqual(self.sent_titles(), [])
-
-    def test_after_push_of_a_commit_that_was_built(self):
-        """GitHub waits for a result, so the old one is sent again."""
-        run_cli("ci")
-        self.assertEqual(self.fake_api.asked, 0)  # by hand it waits for no check
-        out = run_cli("ci", "--once", "--after-push")[1]
-        self.assertNotIn("the build ran", out)
-        self.assertEqual(self.sent_titles(), ["build-1: PASS"] * 2)
+    def test_by_hand_it_always_builds(self):
+        """Also a commit that was built before; and it waits for no check."""
+        for _ in range(2):
+            self.assertIn("the build ran", run_cli("ci")[1])
+        self.assertEqual(self.sent_titles(), ["build-1: PASS", "build-2: PASS"])
+        self.assertEqual(self.fake_api.asked, 0)
 
     def test_missing_secret(self):
         (self.ws / SECRETS[0]).unlink()

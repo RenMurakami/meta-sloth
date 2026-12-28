@@ -12,20 +12,16 @@ The Git hook (hook.py) calls it with --background after a push.
 
 from sloth_pipeline.commands._define_command import define_command
 from sloth_pipeline.commands._run_ci import run_ci
+from sloth_pipeline.commands._start_after_push import start_after_push
 from sloth_pipeline.common.command_arguments import add_commit_arguments
 from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step1_checkout import find_pushed_branch
-from sloth_pipeline.steps.step8_report import print_run_info
-from sloth_pipeline.tools.process.start_pipeline_in_background import (
-    start_pipeline_in_background)
 
 
 def _add_ci_arguments(parser):
     add_commit_arguments(
         parser, background="after a push: return at once; in the background wait for the quick "
-                           "check on GitHub, then build, with --once")
-    parser.add_argument("--once", action="store_true",
-                        help="do nothing if CI has built that commit already")
+                           "check on GitHub, then build")
 
 
 @define_command("ci", "build a commit that is on GitHub, in a directory of its own",
@@ -36,8 +32,7 @@ def ci_command(args):
     wanted = args.commit or find_pushed_branch(cfg.ws)
     if args.background:
         log = ci_dir.with_name(ci_dir.name + ".log")
-        pid = start_pipeline_in_background(cfg.ws, ["ci", wanted, "--once", "--after-push"], log)
-        print_run_info(cfg.ws, "ci", wanted, "usually 7 to 11 minutes", log, pid)
+        start_after_push(cfg, "ci", wanted, "usually 7 to 11 minutes", log)
         return 0
-    _, status = run_ci(cfg, wanted, args.log, args.once, args.after_push)
+    _, _, status = run_ci(cfg, wanted, args.log, pushed=args.after_push)
     return status

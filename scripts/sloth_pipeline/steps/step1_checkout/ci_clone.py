@@ -1,6 +1,7 @@
 """The clone of the workspace that `ci` builds in, and how git fills it."""
 
 from sloth_pipeline.common.stop_with_error import stop_with_error
+from sloth_pipeline.tools.git.pushed_commit import resolve_commit
 from sloth_pipeline.tools.git.run_git import git, run_required_git
 
 
@@ -12,8 +13,7 @@ def find_commit(ws, ci_dir, wanted):
             stop_with_error(f"{ws} has no remote 'origin'")
         run_required_git("clone", "--quiet", "--no-checkout", url, str(ci_dir))
     run_required_git("-C", str(ci_dir), "fetch", "--quiet", "--prune", "origin")
-    commit = (git(ci_dir, "rev-parse", "--verify", "--quiet", f"origin/{wanted}^{{commit}}")
-              or git(ci_dir, "rev-parse", "--verify", "--quiet", f"{wanted}^{{commit}}"))
+    commit = resolve_commit(ci_dir, wanted)
     if not commit:
         stop_with_error(f"{wanted} is not on GitHub.  Push the workspace first")
     return commit

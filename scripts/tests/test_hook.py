@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import re
 import subprocess
 import time
 import unittest
@@ -11,7 +12,10 @@ from unittest import mock
 from fake_github import TestCaseGithub, git
 from fake_hawkbit import FAKE_LOGIN, FakeHawkbit
 from test_support import run_cli
+from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
+from sloth_pipeline.config.settings import Settings
 from sloth_pipeline.steps.step8_report import print_run_info
+from sloth_pipeline.tools.process.background_run import find_background_run
 
 
 class TestHook(TestCaseGithub):
@@ -24,12 +28,24 @@ class TestHook(TestCaseGithub):
 
     def wait_for_result(self, name, title=""):
         """The log of a run in the background, once it has sent its result."""
+        return self.wait_for_text(name, f"(?s){title}.*result on GitHub")
+
+    def wait_for_text(self, name, pattern):
+        """The log of a run in the background, once it has this text or after 40 seconds."""
         for _ in range(400):
-            log = (self.tmp / name).read_text()
-            if "result on GitHub" in log[max(log.find(title), 0):] and title in log:
+            log = (self.tmp / name).read_text() if (self.tmp / name).exists() else ""
+            if re.search(pattern, log):
                 break
             time.sleep(0.1)
         return log
+
+    def wait_for_end(self, kind, branch, name):
+        """Until the run in the background for the newest commit is no process any more."""
+        arguments = [kind, branch, "--after-push", self.head(self.ws)]
+        for _ in range(100):
+            if not find_background_run(arguments, self.tmp / name):
+                break
+            time.sleep(0.1)
 
     def test_push_starts_ci(self):
         self.assertIn("starts nothing", run_cli("hook")[1])
@@ -43,8 +59,51 @@ class TestHook(TestCaseGithub):
         self.assertEqual((self.sent("commit") or "").strip(), self.head(self.ws), log)
         self.assertIn("the build ran", log)
 
+    def count_builds(self):
+        return len(list((self.tmp / "archive").glob("build-*")))
+
+    def test_push_without_news(self):
+        """Git calls the hook, but the same run is not started a second time next to itself."""
+        run_cli("hook", "dev")
+        self.commit()
+        with allow_only_one_run(Settings().ci_lock):  # so that the run is still at work
+            self.assertIn("CI of dev runs in the background", self.push())
+            out = self.push()
+            self.assertIn("Everything up-to-date", out)
+            self.assertIn(f"CI of dev already runs for {self.head(self.ws)[:7]}", out)
+        self.wait_for_result("ci.log")
+        self.wait_for_end("ci", "dev", "ci.log")
+        self.assertEqual(self.count_builds(), 1)
+        # It has ended.  Now the same commit is built again.
+        self.assertIn("CI of dev runs in the background", self.push())
+        self.wait_for_result("ci.log", "build-2")
+        self.assertEqual(self.count_builds(), 2)
+
+    def test_a_new_commit_has_a_run_of_its_own(self):
+        """The first one is still at work."""
+        run_cli("hook", "dev")
+        self.commit()
+        with allow_only_one_run(Settings().ci_lock):
+            self.push()
+            self.commit()
+            self.assertIn("CI of dev runs in the background", self.push())
+        self.wait_for_result("ci.log")
+        self.assertEqual((self.sent("commit") or "").strip(), self.head(self.ws))
+        self.assertEqual(self.count_builds(), 1)
+
+    def test_by_hand_after_a_merge_on_github(self):
+        """origin/dev on this PC does not know it yet."""
+        subprocess.run(["git", "clone", "-q", "-b", "dev", f"{self.tmp}/ws.git",
+                        f"{self.tmp}/else"], check=True, capture_output=True)
+        git(self.tmp / "else", "commit", "-q", "--allow-empty", "-m", "merge")
+        git(self.tmp / "else", "push", "-q")
+        self.assertIn("runs in the background", run_cli("ci", "dev", "--background")[1])
+        self.wait_for_result("ci.log")
+        self.assertEqual((self.sent("commit") or "").strip(), self.head(self.tmp / "else"))
+        self.assertEqual(run_cli("ci", "nothing", "--background")[0], 2)
+
     def test_push_of_main_starts_cd(self):
-        """Also in the same push as dev: each of them builds, one after the other."""
+        """Also in the same push as dev: one of them builds, the other one takes the build."""
         fake_hawkbit = FakeHawkbit()
         self.addCleanup(fake_hawkbit.stop)
         fake_hawkbit.board = [("error", "Image invalid")]  # the shortest way to an end
@@ -61,20 +120,27 @@ class TestHook(TestCaseGithub):
         self.commit()
         git(self.ws, "branch", "main")
         (self.tmp / "sloth-cd.log").write_text("the run before\n")
-        out = self.push("origin", "main", "dev")
+        with allow_only_one_run(Settings().ci_lock):
+            out = self.push("origin", "main", "dev")
+            for name in ("ci.log", "sloth-cd.log"):  # both are there before one builds
+                self.wait_for_text(name, "waiting for another CI run")
         self.assertIn("CI of dev runs in the background", out)
         self.assertIn("CD of main runs in the background", out)
         log = self.wait_for_result("sloth-cd.log", ": FAIL")
-        self.assertRegex(log, r"(?s)Quick check.*the build ran.*Delivery: sloth-image build-\d to")
+        self.assertRegex(log, r"(?s)Quick check.*(the build ran|build-1 has just been built)"
+                              r".*Delivery: sloth-image build-1 to")
         self.assertNotIn("the run before", log)
+        self.wait_for_result("ci.log")
+        self.assertEqual(self.count_builds(), 1)
+        self.assertEqual(self.sent_titles().count("build-1: PASS"), 2)
         self.assertEqual(len(fake_hawkbit.assigned), 1)
         self.assertEqual(self.sent("commit", "cd").strip(), self.head(self.ws))
 
     def test_says_how_to_follow_a_run(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            print_run_info(self.ws, "cd", "main", "an hour", "/x/sloth-cd.log", 4711)
+            print_run_info(self.ws, "CD of main runs", "/x/sloth-cd.log", 4711)
         self.assertEqual([line.split(maxsplit=1)[1] for line in out.getvalue().splitlines()],
-                         ["CD of main runs in the background (an hour)",
+                         ["CD of main runs",
                           "https://github.com/o/ws/actions/workflows/pipeline.yml",
                           "tail -f /x/sloth-cd.log", "kill -INT -- -4711"])
 
