@@ -7,7 +7,8 @@ from sloth_pipeline.steps.step8_report._pack_report_files import pack_report_fil
 from sloth_pipeline.steps.step8_report.find_private_values import find_private_values
 from sloth_pipeline.steps.step8_report.make_report import WORKFLOWS
 from sloth_pipeline.steps.step8_report.write_report_files import write_report_files
-from sloth_pipeline.tools.github.start_workflow import GithubError, start_workflow
+from sloth_pipeline.tools.github.call_github import GithubError
+from sloth_pipeline.tools.github.start_workflow import start_workflow
 
 
 def send_result_to_github(cfg, report):

@@ -37,7 +37,7 @@ Which steps a command runs:
 | Command | 1 checkout | 2 build | 3 Gate 1 | 4 install | 5 Gate 2 | 6 Gate 4 | 7 rollback | 8 report |
 |---|---|---|---|---|---|---|---|---|
 | `ci` | ✔ | ✔ | ✔ | | | | | ✔ |
-| `cd` | ✔ | | | ✔ | ✔ | ✔ | on a failure | ✔ |
+| `cd` | ✔ | after a push | after a push | ✔ | ✔ | ✔ | on a failure | ✔ |
 | `build` | | ✔ | ✔ | | | | | |
 | `deploy` | | | | ✔ | ✔ | ✔ | on a failure | |
 
@@ -101,7 +101,7 @@ $S build --image prod --tegraflash  # also keep the flash bundle (release, full 
 $S ci                               # build what is on GitHub, show the result there
 $S cd dev                           # deliver the build of ci to the board, through hawkBit
 $S report <ID>                      # send the result of a CI build to GitHub again
-$S hook dev --cd main               # from now on, a push of dev starts ci, one of main cd
+$S hook dev --cd main               # from now on, a push of dev starts ci, one of main ci and cd
 $S list                             # one line per archived build
 $S check <ID>                       # Gate 1 again on an archived build
 $S deploy <ID>                      # install its sloth-image on the board, Gates 2 and 4
@@ -113,9 +113,9 @@ $S rollback                         # go back to the build in the other slot
 | Command | What it does |
 |---|---|
 | `build [--image both\|prod\|dev] [--tegraflash]` | Build, Gate 1, archive. `--image` defaults to `both`. `--tegraflash` also archives the tegraflash bundle (about 2.5 GB per image). |
-| `ci [commit] [--once] [--background]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there, then show the result on GitHub Actions. Default: the current branch, which must be pushed. `--once` skips a commit that CI has built already. `--background` returns at once and implies `--once`. See [CI](#ci). |
-| `cd [commit] [--background]` | Give the build that passed `ci` to the board through hawkBit, wait until the board has started it, and run Gates 2 and 4. It builds nothing. Default: the current branch, which must be pushed. `--background` returns at once. See [CD](#cd). |
-| `hook [branch ...] [--cd branch ...] [--remove]` | Start `ci`, or `cd` for the branches after `--cd`, by itself after a push of these workspace branches. Without a branch it shows the present setting. See [CI and CD after a push](#ci-and-cd-after-a-push). |
+| `ci [commit] [--once] [--background]` | Check a workspace commit out from GitHub in `SLOTH_CI_DIR` and run `build` there, then show the result on GitHub Actions. Default: the current branch, which must be pushed. `--once` skips a commit that CI has built already. `--background` is for the [hook](#ci-and-cd-after-a-push): it returns at once, waits for the quick check on GitHub and implies `--once`. See [CI](#ci). |
+| `cd [commit] [--background]` | Give the build that passed `ci` to the board through hawkBit, wait until the board has started it, and run Gates 2 and 4. It builds nothing. Default: the current branch, which must be pushed. `--background` is for the [hook](#ci-and-cd-after-a-push): it returns at once, waits for the quick check on GitHub and runs `ci` first. See [CD](#cd). |
+| `hook [branch ...] [--cd branch ...] [--remove]` | Start `ci`, or `ci` and `cd` for the branches after `--cd`, by itself after a push of these workspace branches. Without a branch it shows the present setting. See [CI and CD after a push](#ci-and-cd-after-a-push). |
 | `report <ID> [--preview DIR]` | Send the result of an archived build to GitHub Actions again. With `--preview` it sends nothing and writes the files into `DIR`. |
 | `check <ID>` | Run Gate 1 again on an archived build, after Gate 1 itself changed. It rewrites `gate1-*.txt` and the Gate 1 results in `build.json`. |
 | `deploy <ID> [--image prod\|dev]` | Install an archived build on the board named by `SLOTH_BOARD`, reboot into it and run Gates 2 and 4. `--image` defaults to `prod`. See [Deploy](#deploy). |
@@ -202,8 +202,9 @@ reaches it in the field, and checks it there. `deploy` is the quick way on the
 bench, over SSH.
 
 1. **Delivery.** It waits for a CI run to finish, then looks for the build of the
-   commit in the archive. It never builds. A merge commit gets the build of the
-   commit with the same files. It stops if there is no such build, if CI failed,
+   commit in the archive. A merge commit gets the build of the commit with the same
+   files. Only [after a push](#ci-and-cd-after-a-push) it runs CI itself before
+   that. It stops if there is no such build, if CI failed,
    or if the build failed on the board before. Then it puts `sloth-image` into
    hawkBit (a software module with the `.swu` and a distribution set, both with
    the build ID as version) and assigns it to the board. The commit on GitHub
@@ -245,12 +246,20 @@ the result in the same way as that of [CI](#ci).
 sloth-pipeline hook dev --cd main
 ```
 
-After that, a `git push` of the workspace starts more:
+After that, a `git push` of the workspace starts three things, one after the other:
 
-| Push of | On GitHub | On this PC |
-|---|---|---|
-| `dev` | the light check (`.github/workflows/pipeline-unit-test.yml` of the workspace) | `ci --background` |
-| `main` | nothing | `cd --background` |
+| | Where it runs | What it does | `dev` | `main` |
+|---|---|---|---|---|
+| **1. Quick check** | GitHub | shell script syntax, the unit tests of `sloth-pipeline`; about one minute | ✔ | ✔ |
+| **2. CI** | this PC | a build and Gate 1, see [CI](#ci); about 8 minutes | ✔ | ✔ |
+| **3. CD** | this PC and the board | the delivery, Gate 2 and Gate 4, see [CD](#cd) | | ✔ |
+
+Each one starts only if the one before has passed. The **Actions** page shows them
+as three jobs of one run of the workflow `pipeline`
+(`.github/workflows/pipeline.yml` of the workspace). The jobs 2 and 3 do no work
+themselves: they wait until the PC has sent the result, and link to its logs. On
+the PC, `ci --background` or `cd --background` asks GitHub for the result of the
+quick check before it builds.
 
 The push itself does not wait for them, and a failure does not undo it.
 
@@ -260,9 +269,15 @@ The push itself does not wait for them, and a failure does not undo it.
   shows that as a failure on GitHub.
 - Pushes of `dev` during a CI run wait for their turn. Then only the newest commit
   is built.
-- `dev` and `main` can go in one push: CD waits for the build of CI.
+- A push of `main` builds again, also if `dev` has built the same files. The board
+  gets the build of `main`.
 - After a push of `main`, look into the log: it says when the board has the
-  build and can be switched off and on.
+  build and can be switched off and on. Without that, job 3 ends with a cross after
+  90 minutes. Run `cd main` later, and then **Re-run failed jobs** on GitHub.
+- If you stop a run on the PC, cancel the run on GitHub too. It would wait for the
+  result: job 2 up to three hours.
+- A merge of a pull request on GitHub starts nothing on the PC, because no push
+  from it took place. Start `cd main --background` by hand then.
 - A refused push starts nothing. Neither does a fetch of somebody else's work.
 
 `hook` writes the file `.git/hooks/reference-transaction` of the workspace. It

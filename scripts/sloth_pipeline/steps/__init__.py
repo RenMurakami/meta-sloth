@@ -9,8 +9,8 @@
   step7_rollback    go back to the old build; only if a gate on the board failed
   step8_report      show the result on GitHub
 
-A command runs some of them: `ci` 1, 2, 3 and 8; `cd` 1 and 4 to 8;
-`build` 2 and 3; `deploy` 4 to 7.
+A command runs some of them: `ci` 1, 2, 3 and 8; `cd` 1 and 4 to 8, and after a push
+all of them; `build` 2 and 3; `deploy` 4 to 7.
 Start with the __init__.py of a folder: __all__ lists its entries, the functions that a
 command or another step uses.  What starts with _ is private: a file to its folder, a
 name to its file.

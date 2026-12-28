@@ -39,11 +39,12 @@ class TestHook(TestCaseGithub):
         out = self.push()
         self.assertIn("CI of dev runs in the background", out)
         log = self.wait_for_result("ci.log")
+        self.assertLess(log.index("Quick check"), log.index("the build ran"))
         self.assertEqual((self.sent("commit") or "").strip(), self.head(self.ws), log)
         self.assertIn("the build ran", log)
 
     def test_push_of_main_starts_cd(self):
-        """Also in the same push as dev: CD waits for the build of CI."""
+        """Also in the same push as dev: each of them builds, one after the other."""
         fake_hawkbit = FakeHawkbit()
         self.addCleanup(fake_hawkbit.stop)
         fake_hawkbit.board = [("error", "Image invalid")]  # the shortest way to an end
@@ -55,7 +56,7 @@ class TestHook(TestCaseGithub):
                                           "SLOTH_HAWKBIT_LOGIN": str(fake_login)}):
             out = run_cli("hook", "dev", "--cd", "main")[1]
         self.assertIn("to dev starts CI\n", out)
-        self.assertIn("to main starts CD\n", out)
+        self.assertIn("to main starts CI, then CD\n", out)
         self.assertEqual(run_cli("hook")[1], out)
         self.commit()
         git(self.ws, "branch", "main")
@@ -63,8 +64,8 @@ class TestHook(TestCaseGithub):
         out = self.push("origin", "main", "dev")
         self.assertIn("CI of dev runs in the background", out)
         self.assertIn("CD of main runs in the background", out)
-        log = self.wait_for_result("sloth-cd.log", "build-1: FAIL")
-        self.assertIn("Delivery: sloth-image build-1 to sloth-01", log)
+        log = self.wait_for_result("sloth-cd.log", ": FAIL")
+        self.assertRegex(log, r"(?s)Quick check.*the build ran.*Delivery: sloth-image build-\d to")
         self.assertNotIn("the run before", log)
         self.assertEqual(len(fake_hawkbit.assigned), 1)
         self.assertEqual(self.sent("commit", "cd").strip(), self.head(self.ws))
@@ -74,7 +75,7 @@ class TestHook(TestCaseGithub):
             print_run_info(self.ws, "cd", "main", "an hour", "/x/sloth-cd.log", 4711)
         self.assertEqual([line.split(maxsplit=1)[1] for line in out.getvalue().splitlines()],
                          ["CD of main runs in the background (an hour)",
-                          "https://github.com/o/ws/actions/workflows/show-cd-result.yml",
+                          "https://github.com/o/ws/actions/workflows/pipeline.yml",
                           "tail -f /x/sloth-cd.log", "kill -INT -- -4711"])
 
     def test_what_does_not_start_ci(self):

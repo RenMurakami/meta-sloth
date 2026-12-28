@@ -9,12 +9,12 @@ result goes to GitHub Actions, like that of `ci`.
 If the board is not switched on within an hour, run it again later: what is done
 already is left out.
 
-The Git hook (hook.py) calls it with --background after a push.
+The Git hook (hook.py) calls it with --background after a push.  Then the commit goes
+through everything in order: the quick check on GitHub, CI on this PC, the delivery.
 """
 
-import os
-
 from sloth_pipeline.commands._define_command import define_command
+from sloth_pipeline.commands._run_ci import run_ci
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
 from sloth_pipeline.common.command_arguments import add_commit_arguments
 from sloth_pipeline.config.settings import Settings
@@ -29,7 +29,9 @@ from sloth_pipeline.tools.process.start_pipeline_in_background import (
 
 
 def _add_cd_arguments(parser):
-    add_commit_arguments(parser, background="return at once and do the work in the background")
+    add_commit_arguments(
+        parser, background="after a push: return at once; in the background wait for the quick "
+                           "check on GitHub, run CI, then deliver")
 
 
 @define_command("cd", "deliver a build that passed CI to the board, through hawkBit",
@@ -40,17 +42,28 @@ def cd_command(args):
     wanted = args.commit or find_pushed_branch(cfg.ws)
     if args.background:
         log = ci_dir.with_name("sloth-cd.log")
-        pid = start_pipeline_in_background(cfg.ws, ["cd", wanted], log)
-        print_run_info(cfg.ws, "cd", wanted, "it waits until the board is switched off and on",
-                       log, pid)
+        pid = start_pipeline_in_background(cfg.ws, ["cd", wanted, "--after-push"], log)
+        print_run_info(cfg.ws, "cd", wanted, "CI first; later it waits until the board is "
+                       "switched off and on", log, pid)
         return 0
 
+    if args.after_push:
+        commit, status = run_ci(cfg, wanted, args.log, after_push=True)
+        if status:
+            print("\nsloth-pipeline: nothing is delivered")
+            return status
+        print()
+    else:
+        # CI works in the same directory.
+        with allow_only_one_run(cfg.ci_lock,
+                                "sloth-pipeline: waiting for the CI run to finish ..."):
+            commit = find_commit(cfg.ws, ci_dir, wanted)
+    return _deliver_build(cfg, address, wanted, commit)
+
+
+def _deliver_build(cfg, address, wanted, commit):
+    """Bring the build of a commit onto the board.  Return the exit status of cd."""
     parts = {}
-    # CI works in the same directory.
-    with allow_only_one_run(cfg.ci_lock, "sloth-pipeline: waiting for the CI run to finish ..."):
-        commit = find_commit(cfg.ws, ci_dir, wanted)
-    if args.log:
-        os.truncate(args.log, 0)  # only the newest run
     build = record_part(parts, "delivery", wait_for_ci_build, cfg, commit)
     name = build["id"] if build else f"workspace {commit[:7]}"
 

@@ -9,6 +9,7 @@ from unittest import mock
 
 from fake_github import git
 from fake_hawkbit import FAKE_LOGIN
+from mock_board import fake_state
 from test_case_cd import TestCaseCd
 from test_support import run_cli
 from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
@@ -51,7 +52,7 @@ class TestCdDelivery(TestCaseCd):
                           len(fake_hawkbit.assigned)), (1, 1, 1, 1))
 
     def test_waits_for_a_ci_run_that_begins_later(self):
-        """After a push of dev and main together, or behind another CI run."""
+        """Right after a push, or behind another CI run."""
         shutil.rmtree(self.tmp / "archive/build-1")
 
         def fake_sleep(_):
@@ -129,6 +130,51 @@ class TestCdDelivery(TestCaseCd):
         git(self.ws, "push", "-q")
         self.fake_hawkbit.assigned.clear()
         self.assert_fails("CI has not built workspace", "main")
+
+
+class TestCdAfterPush(TestCaseCd):
+    """What the Git hook starts: the quick check, CI and the delivery, in this order.
+
+    build-1 is there already, a good build of the same files.
+    """
+
+    def cd_after_push(self):
+        new = fake_state("build-2", 2)
+        return self.cd("dev", "--after-push", states=(new, new, fake_state("build-2", 4)))
+
+    def push_pipeline(self, status):
+        """From now on the build ends like this; see FAKE_PIPELINE."""
+        self.write_pipeline(self.ws / "meta-sloth", status)
+        git(self.ws, "commit", "-q", "-am", "two")
+        git(self.ws / "meta-sloth", "push", "-q", "origin", "HEAD:main")
+        git(self.ws, "push", "-q")
+
+    def assert_nothing_delivered(self):
+        self.assertIn("nothing is delivered", self.text)
+        self.assertIsNone(self.sent("state", "cd"))
+        self.assertEqual((self.fake_hawkbit.assigned, self.calls), ([], []))
+
+    def test_everything_in_order(self):
+        self.assertEqual(self.cd_after_push(), 0, self.text)
+        self.assertRegex(self.text, "(?s)Quick check.*the build ran.*Build: build-2 passed CI"
+                                    ".*Delivery: .*Start: .*Gate 2 PASS.*Gate 4 PASS")
+        self.assertEqual(self.sent_titles()[1:],
+                         ["build-2: PASS", "build-2: delivered, waiting for the board",
+                          "build-2: PASS"])
+
+    def test_failed_check(self):
+        self.fake_api.checks = ["failure"]
+        self.assertEqual(self.cd_after_push(), 1)
+        self.assertNotIn("the build ran", self.text)
+        self.assert_nothing_delivered()
+
+    def test_failed_ci(self):
+        """Neither with a build that failed, nor with one that stopped before it had an ID."""
+        for status in (1, 2):
+            self.push_pipeline(status)
+            self.assertEqual(self.cd_after_push(), 1)
+            self.assertEqual(self.sent("state"), "failure\n")
+            self.assert_nothing_delivered()
 
 
 if __name__ == "__main__":

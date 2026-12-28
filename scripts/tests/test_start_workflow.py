@@ -6,9 +6,10 @@ from unittest import mock
 
 from fake_github import TestCaseGithub, git
 from fake_github_api import FAKE_PASSWORD
+from sloth_pipeline.tools.github.call_github import GithubError
 from sloth_pipeline.tools.github.repository import (
     find_github_repository, make_workflow_page_url)
-from sloth_pipeline.tools.github.start_workflow import GithubError, start_workflow
+from sloth_pipeline.tools.github.start_workflow import start_workflow
 
 
 class TestStartWorkflow(TestCaseGithub):

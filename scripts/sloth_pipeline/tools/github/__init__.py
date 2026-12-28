@@ -1,1 +1,1 @@
-"""GitHub: the repository of the workspace, and its workflows."""
+"""GitHub: the repository of the workspace, its checks and its workflows."""

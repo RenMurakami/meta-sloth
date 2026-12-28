@@ -13,9 +13,9 @@ _GRACE = 10
 def wait_for_ci_build(cfg, commit):
     """build.json of the build of a workspace commit.  Stop if CI does not build it.
 
-    After a push of dev and main together, the CI run may not have begun yet, or it
-    waits behind another one.  So the build is missing only if it is not there and
-    nobody was building, twice in a row.
+    Right after a push the CI run may not have begun yet, or it waits behind another
+    one.  So the build is missing only if it is not there and nobody was building,
+    twice in a row.
     """
     looked_before = False
     while True:

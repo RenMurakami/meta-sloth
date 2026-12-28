@@ -5,32 +5,25 @@ checked out in its own directory ($SLOTH_CI_DIR), with the meta-sloth commit it
 records and every other layer at its pinned commit.  The `sloth-pipeline build`
 of that commit then builds there and puts the result into the usual archive.
 The logs, without private values, are shown on GitHub Actions (steps/step8_report/).
+_run_ci.py has the order of all this.
 
 The Git hook (hook.py) calls it with --background after a push.
 """
 
-import datetime
-import os
-
 from sloth_pipeline.commands._define_command import define_command
-from sloth_pipeline.common.allow_only_one_run import allow_only_one_run
+from sloth_pipeline.commands._run_ci import run_ci
 from sloth_pipeline.common.command_arguments import add_commit_arguments
-from sloth_pipeline.common.stop_with_error import StopWithError
-from sloth_pipeline.config.default_settings import CI_KAS_CONFIG
 from sloth_pipeline.config.settings import Settings
-from sloth_pipeline.steps.step1_checkout import (
-    checkout_files, copy_secrets, find_commit, find_pushed_branch)
-from sloth_pipeline.steps.step2_build import run_build_of_commit
-from sloth_pipeline.steps.step8_report import print_run_info, publish_ci_result
-from sloth_pipeline.tools.archive.find_newest_build import find_newest_build
-from sloth_pipeline.tools.git.run_git import git
+from sloth_pipeline.steps.step1_checkout import find_pushed_branch
+from sloth_pipeline.steps.step8_report import print_run_info
 from sloth_pipeline.tools.process.start_pipeline_in_background import (
     start_pipeline_in_background)
 
 
 def _add_ci_arguments(parser):
     add_commit_arguments(
-        parser, background="return at once and build in the background, with --once")
+        parser, background="after a push: return at once; in the background wait for the quick "
+                           "check on GitHub, then build, with --once")
     parser.add_argument("--once", action="store_true",
                         help="do nothing if CI has built that commit already")
 
@@ -43,36 +36,8 @@ def ci_command(args):
     wanted = args.commit or find_pushed_branch(cfg.ws)
     if args.background:
         log = ci_dir.with_name(ci_dir.name + ".log")
-        pid = start_pipeline_in_background(cfg.ws, ["ci", wanted, "--once"], log)
-        print_run_info(cfg.ws, "ci", wanted, "usually 6 to 10 minutes", log, pid)
+        pid = start_pipeline_in_background(cfg.ws, ["ci", wanted, "--once", "--after-push"], log)
+        print_run_info(cfg.ws, "ci", wanted, "usually 7 to 11 minutes", log, pid)
         return 0
-
-    # One CI run at a time, and not next to a build in the workspace: two
-    # builds at once need more memory than the PC has.
-    wait = "sloth-pipeline: waiting for {} to finish ..."
-    locks = (allow_only_one_run(cfg.ci_lock,  # noqa: F841
-                                wait.format("another CI run")),
-             allow_only_one_run(cfg.build_lock, wait.format("the build in the workspace")))
-
-    commit = find_commit(cfg.ws, ci_dir, wanted)
-    done = find_newest_build(cfg.archive, commit, kas_config=CI_KAS_CONFIG)
-    if args.once and done:
-        print(f"sloth-pipeline: CI has built workspace {commit[:7]} already: {done['id']}")
-        return 0
-    if args.log:
-        os.truncate(args.log, 0)  # the run before has ended: its log makes room
-
-    started = datetime.datetime.now().isoformat(timespec="seconds")
-    try:
-        checkout_files(ci_dir, commit)
-        copy_secrets(cfg, ci_dir)
-    except StopWithError as stop:
-        publish_ci_result(cfg, commit, started, 2, f"ERROR: {stop.msg}\n")
-        raise
-    meta_sloth = git(ci_dir / "meta-sloth", "rev-parse", "--short=7", "HEAD")
-    print(f"sloth-pipeline: CI of workspace {commit[:7]}, meta-sloth {meta_sloth}"
-          f"  (in {ci_dir})")
-    status, output = run_build_of_commit(ci_dir)
-    if status != 130:  # stopped with Ctrl-C: no result to show
-        publish_ci_result(cfg, commit, started, status, output)
+    _, status = run_ci(cfg, wanted, args.log, args.once, args.after_push)
     return status

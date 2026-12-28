@@ -17,7 +17,7 @@ def _add_hook_arguments(parser):
     parser.add_argument("branches", nargs="*", metavar="branch",
                         help="the branches that start CI (default: show the present setting)")
     parser.add_argument("--cd", nargs="+", default=[], metavar="branch",
-                        help="the branches that start CD")
+                        help="the branches that start CI, then CD")
     parser.add_argument("--remove", action="store_true", help="a push starts nothing any more")
 
 
@@ -42,7 +42,7 @@ def hook_command(args):
     if not ci_branches + cd_branches:
         print("sloth-pipeline: a push starts nothing on this PC.  "
               "Change that with:  sloth-pipeline hook <branch> --cd <branch>")
-    for name, branches in (("CI", ci_branches), ("CD", cd_branches)):
+    for name, branches in (("CI", ci_branches), ("CI, then CD", cd_branches)):
         if branches:
             print(f"sloth-pipeline: a push of the workspace to {' or '.join(branches)} "
                   f"starts {name}")

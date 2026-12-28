@@ -103,9 +103,10 @@ class TestLayers(unittest.TestCase):
                 self.assertLessEqual(used - {layer}, allowed, path)
 
     def test_commands_do_not_use_each_other(self):
+        """Only the private files of the folder."""
         for path in files("commands"):
             used = [names[1] for names in own_imports(path) if names[0] == "commands"]
-            self.assertLessEqual(set(used), {"_define_command"}, path)
+            self.assertEqual([name for name in used if name[0] != "_"], [], path)
 
     def test_a_step_does_not_use_a_later_one(self):
         for path in files("steps"):

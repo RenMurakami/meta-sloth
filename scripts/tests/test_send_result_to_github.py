@@ -24,7 +24,7 @@ class TestSendResultToGithub(TestCaseGithub):
         self.fake_api.problem = 404
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertFalse(self.send())
-        self.assertIn("was not sent to GitHub.  GitHub refused show-ci-result.yml", out.getvalue())
+        self.assertIn("was not sent to GitHub.  GitHub refused actions/workflows/show-ci-result.yml", out.getvalue())
 
     def test_long_log_loses_its_start(self):
         """Random text, because gzip makes a log much smaller."""

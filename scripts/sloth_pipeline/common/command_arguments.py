@@ -12,5 +12,6 @@ def add_commit_arguments(parser, background):
     parser.add_argument("commit", nargs="?",
                         help="commit or branch of the workspace (default: the current branch)")
     parser.add_argument("--background", action="store_true", help=background)
-    # Where --background sends the output.
+    # What --background adds: where the output goes, and to keep the order of a push.
     parser.add_argument("--log", help=argparse.SUPPRESS)
+    parser.add_argument("--after-push", action="store_true", help=argparse.SUPPRESS)

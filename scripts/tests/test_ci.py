@@ -115,6 +115,33 @@ class TestCi(TestCaseGithub):
         self.assertNotIn("the build ran", out)
         self.assertIn("the build ran", run_cli("ci")[1])
 
+    def test_after_push_the_quick_check_comes_first(self):
+        self.fake_api.checks = [None]
+
+        def mock_pause(_):
+            self.assertFalse((self.tmp / "archive/call.json").exists())  # nothing built yet
+            self.fake_api.checks = ["success"]
+
+        with mock.patch("time.sleep", mock_pause):
+            status, out = run_cli("ci", "dev", "--once", "--after-push")
+        self.assertEqual(status, 0, out)
+        self.assertLess(out.index("Quick check"), out.index("the build ran"))
+        self.assertEqual(self.sent_titles(), ["build-1: PASS"])
+
+    def test_after_push_with_a_failed_check(self):
+        self.fake_api.checks = ["failure"]
+        self.assertEqual(run_cli("ci", "dev", "--once", "--after-push")[0], 1)
+        self.assertFalse((self.tmp / "archive/call.json").exists())
+        self.assertEqual(self.sent_titles(), [])
+
+    def test_after_push_of_a_commit_that_was_built(self):
+        """GitHub waits for a result, so the old one is sent again."""
+        run_cli("ci")
+        self.assertEqual(self.fake_api.asked, 0)  # by hand it waits for no check
+        out = run_cli("ci", "--once", "--after-push")[1]
+        self.assertNotIn("the build ran", out)
+        self.assertEqual(self.sent_titles(), ["build-1: PASS"] * 2)
+
     def test_missing_secret(self):
         (self.ws / SECRETS[0]).unlink()
         status, out = run_cli("ci")
